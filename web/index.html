@@ -850,9 +850,10 @@
       sendBtn.disabled = !canSend;
       stopBtn.classList.toggle("show", generating);
       sendBtn.style.display = generating ? "none" : "";
-      powerBtn.disabled = serverStopped || modelLoading || generating;
-      visionBtn.disabled = serverStopped || modelLoading || generating || !visionAvailable;
-      deviceBtn.disabled = serverStopped || modelLoading || generating || !gpuAvailable;
+      powerBtn.disabled = serverStopped || generating;
+      visionBtn.disabled = serverStopped || generating || !visionAvailable;
+      deviceBtn.disabled = serverStopped || generating || !gpuAvailable;
+      modelBtn.disabled = serverStopped || generating;
       quitBtn.disabled = serverStopped;
       const canAttach = !serverStopped && !modelLoading && !generating;
       attachLabel.classList.toggle("disabled", !canAttach);
@@ -1105,10 +1106,10 @@
         if (liteAvailable) {
           modelBtn.hidden = false;
           modelBtn.textContent = activeModel === "e2b" ? "Модель: E2B" : "Модель: E4B";
-          modelBtn.disabled = modelLoading || generating || serverStopped;
+          modelBtn.disabled = generating || serverStopped;
           modelBtn.title = activeModel === "e2b"
-            ? "Облегчённая E2B (для слабых ПК). Нажмите, чтобы переключиться на полную E4B"
-            : "Основная E4B. Нажмите, чтобы переключиться на облегчённую E2B (меньше ОЗУ)";
+            ? "Облегчённая E2B (для слабых ПК). Нажмите, чтобы выгрузить/остановить E2B и загрузить E4B"
+            : "Основная E4B. Нажмите, чтобы выгрузить/остановить E4B и загрузить облегчённую E2B";
           modelBtn.dataset.activeModel = activeModel;
         } else {
           modelBtn.hidden = true;
@@ -1231,7 +1232,7 @@
         visionBtn.title = visionAvailable
           ? `Переключает визуальный модуль (~${vMb} МиБ)`
           : "Файл mmproj не найден рядом с моделью";
-        powerBtn.textContent = modelRunning ? "Выгрузить" : "Загрузить";
+        powerBtn.textContent = modelLoading ? "Отменить загрузку" : (modelRunning ? "Выгрузить" : "Загрузить");
         if (!visionEnabled && pendingImage) clearPendingImage();
         syncComposerControls();
       } catch (e) {
@@ -1253,13 +1254,14 @@
     });
 
     modelBtn.addEventListener("click", async () => {
-      if (modelLoading || generating || serverStopped) return;
+      if (generating || serverStopped) return;
       const cur = modelBtn.dataset.activeModel || "e4b";
       const target = cur === "e2b" ? "e4b" : "e2b";
       modelBtn.disabled = true;
+      const wasLoading = modelLoading;
       addMessage("sys", "", target === "e2b"
-        ? "Переключение на облегчённую модель Gemma 4 E2B Q4_0 (экономия ОЗУ)..."
-        : "Переключение на основную модель Gemma 4 E4B Q4_0...");
+        ? (wasLoading ? "Остановка текущей загрузки и переключение на Gemma 4 E2B Q4_0..." : "Переключение на облегчённую модель Gemma 4 E2B Q4_0 (экономия ОЗУ)...")
+        : (wasLoading ? "Остановка текущей загрузки и переключение на Gemma 4 E4B Q4_0..." : "Переключение на основную модель Gemma 4 E4B Q4_0..."));
       try {
         const res = await fetch("/api/model/select", {
           method: "POST",
@@ -1274,14 +1276,14 @@
     });
 
     deviceBtn.addEventListener("click", async () => {
-      if (modelLoading || generating || !gpuAvailable || serverStopped) return;
+      if (generating || !gpuAvailable || serverStopped) return;
       const target = activeDevice === "gpu" ? "cpu" : "gpu";
       badgeHold = null;
       deviceBtn.disabled = true;
       sendBtn.disabled = true;
       addMessage("sys", "", target === "gpu"
-        ? "Переключение движка на GPU (Vulkan)..."
-        : "Переключение движка на CPU...");
+        ? (modelLoading ? "Остановка загрузки и переключение на GPU (Vulkan)..." : "Переключение движка на GPU (Vulkan)...")
+        : (modelLoading ? "Остановка загрузки и переключение на CPU..." : "Переключение движка на CPU..."));
       try {
         const res = await fetch("/api/device", {
           method: "POST",
@@ -1297,12 +1299,14 @@
     });
 
     powerBtn.addEventListener("click", async () => {
-      if (modelLoading || generating || serverStopped) return;
+      if (generating || serverStopped) return;
       powerBtn.disabled = true;
       badgeHold = null;
-      const unloading = modelRunning;
+      const unloading = modelRunning || modelLoading;
       const endpoint = unloading ? "/api/model/unload" : "/api/model/load";
-      addMessage("sys", "", unloading ? "Выгрузка модели из ОЗУ..." : "Загрузка модели в ОЗУ...");
+      addMessage("sys", "", modelLoading
+        ? "Остановка загрузки и выгрузка модели..."
+        : (unloading ? "Выгрузка модели из ОЗУ..." : "Загрузка модели в ОЗУ..."));
       try {
         const res = await fetch(endpoint, { method: "POST" });
         if (!res.ok) throw new Error(await parseErrorResponse(res));
@@ -1314,7 +1318,7 @@
     });
 
     visionBtn.addEventListener("click", async () => {
-      if (modelLoading || generating || !visionAvailable || serverStopped) return;
+      if (generating || !visionAvailable || serverStopped) return;
       const target = !visionEnabled;
       badgeHold = null;
       visionBtn.disabled = true;

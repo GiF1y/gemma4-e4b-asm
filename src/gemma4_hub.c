@@ -978,11 +978,10 @@ static int parse_vision_bool(const char *body, int *out_val) {
 static void stop_backend_locked(void) {
     g_hub.ready = 0;
     g_hub.vision_enabled = 0;
-    if (!g_hub.backend_running) return;
 #ifdef _WIN32
     if (g_hub.pi.hProcess) {
-        TerminateProcess(g_hub.pi.hProcess, 0);
-        WaitForSingleObject(g_hub.pi.hProcess, 5000);
+        TerminateProcess(g_hub.pi.hProcess, 1);
+        WaitForSingleObject(g_hub.pi.hProcess, 1500);
         CloseHandle(g_hub.pi.hProcess);
         g_hub.pi.hProcess = NULL;
     }
@@ -994,6 +993,7 @@ static void stop_backend_locked(void) {
 #else
     if (g_hub.pid > 0) {
         pid_t p = g_hub.pid;
+        kill(-p, SIGTERM);
         kill(p, SIGTERM);
         int status = 0;
         int reaped = 0;
@@ -1002,6 +1002,7 @@ static void stop_backend_locked(void) {
             sleep_ms(100);
         }
         if (!reaped) {
+            kill(-p, SIGKILL);
             kill(p, SIGKILL);
             waitpid(p, &status, 0);
         }
@@ -1217,7 +1218,11 @@ static int run_backend_attempt(int enable_vision, int use_gpu, uint64_t gen, cha
         return -1;
     }
     if (g_hub.job) {
-        AssignProcessToJobObject(g_hub.job, g_hub.pi.hProcess);
+        if (!AssignProcessToJobObject(g_hub.job, g_hub.pi.hProcess)) {
+            printf("[hub] Warning: AssignProcessToJobObject failed (err=%lu)\n",
+                   (unsigned long)GetLastError());
+            fflush(stdout);
+        }
     }
     ResumeThread(g_hub.pi.hThread);
     CloseHandle(g_hub.pi.hThread);
@@ -1246,6 +1251,7 @@ static int run_backend_attempt(int enable_vision, int use_gpu, uint64_t gen, cha
         return -1;
     }
     if (pid == 0) {
+        setpgid(0, 0);
         prctl(PR_SET_PDEATHSIG, SIGTERM);
         if (getppid() == 1) _exit(1);
 
@@ -1639,31 +1645,34 @@ static void graceful_close(sock_t cli) {
     sock_close(cli);
 }
 
-/* Atomically reserves a load slot under lock (fixes TOCTOU double-spawn race). */
-static int request_load_mode(int enable_vision, int mode_override) {
+/* Atomically cancels any in-flight load, stops the old backend immediately,
+ * and starts loading the new configuration so strictly 1 backend runs at a time. */
+static int request_load_full(int enable_vision, int mode_override, const char *model_override) {
     LoaderArgs *la = (LoaderArgs *)malloc(sizeof(LoaderArgs));
     if (!la) return -2;
 
     hub_lock();
-    if (g_hub.loading) {
-        hub_unlock();
-        free(la);
-        return -1; /* busy */
-    }
     g_hub.load_gen++;
     uint64_t gen = g_hub.load_gen;
+    /* Immediately stop/kill any currently running or loading llama-server */
+    stop_backend_locked();
     if (mode_override >= 0) {
         g_hub.device_mode = mode_override;
     }
+    if (model_override && model_override[0]) {
+        copy_str(g_hub.active_model, sizeof(g_hub.active_model), model_override);
+    }
+    int vis = enable_vision;
+    if (strcmp(g_hub.active_model, "e2b") == 0) vis = 0;
     g_hub.loading = 1;
     g_hub.ready = 0;
     g_hub.last_error[0] = '\0';
     g_hub.warning[0] = '\0';
     g_hub.load_start_ms = now_ms();
-    g_hub.desired_vision = enable_vision;
+    g_hub.desired_vision = vis;
     hub_unlock();
 
-    la->enable_vision = enable_vision;
+    la->enable_vision = vis;
     la->gen = gen;
     if (spawn_loader_thread(la) != 0) {
         hub_lock();
@@ -1678,8 +1687,12 @@ static int request_load_mode(int enable_vision, int mode_override) {
     return 0;
 }
 
+static int request_load_mode(int enable_vision, int mode_override) {
+    return request_load_full(enable_vision, mode_override, NULL);
+}
+
 static int request_load(int enable_vision) {
-    return request_load_mode(enable_vision, -1);
+    return request_load_full(enable_vision, -1, NULL);
 }
 
 /* -------------------------------------------------------------------------
@@ -2103,24 +2116,14 @@ static void handle_client(sock_t cli) {
         } else {
             hub_lock();
             int has_lite = g_hub.lite_available;
-            int busy = g_hub.loading;
+            int vis = (strcmp(target, "e4b") == 0) ? g_hub.desired_vision : 0;
             hub_unlock();
             if (strcmp(target, "e2b") == 0 && !has_lite) {
                 const char *err = "{\"ok\":false,\"error\":\"Облегчённая модель E2B не найдена\"}";
                 http_send(cli, "400 Bad Request", "application/json; charset=utf-8", err, strlen(err));
-            } else if (busy) {
-                const char *err = "{\"ok\":false,\"error\":\"Дождитесь окончания текущей загрузки\"}";
-                http_send(cli, "409 Conflict", "application/json; charset=utf-8", err, strlen(err));
             } else {
-                hub_lock();
-                copy_str(g_hub.active_model, sizeof(g_hub.active_model), target);
-                int vis = (strcmp(target, "e4b") == 0) ? g_hub.desired_vision : 0;
-                hub_unlock();
-                int rc = request_load(vis);
-                if (rc == -1) {
-                    const char *err = "{\"ok\":false,\"error\":\"Дождитесь окончания текущей загрузки\"}";
-                    http_send(cli, "409 Conflict", "application/json; charset=utf-8", err, strlen(err));
-                } else if (rc < 0) {
+                int rc = request_load_full(vis, -1, target);
+                if (rc < 0) {
                     const char *err = "{\"ok\":false,\"error\":\"Не удалось запустить загрузку\"}";
                     http_send(cli, "500 Internal Server Error", "application/json; charset=utf-8", err, strlen(err));
                 } else {
@@ -2162,17 +2165,33 @@ static void handle_client(sock_t cli) {
         printf("[hub] Shutdown requested via /api/quit.\n");
         fflush(stdout);
 #ifdef _WIN32
+        shutdown(cli, SD_SEND);
         InterlockedExchange(&g_shutting_down, 1);
 #else
+        shutdown(cli, SHUT_WR);
         g_shutting_down = 1;
 #endif
         hub_lock();
         g_hub.load_gen++;
+        g_hub.loading = 0;
+#ifdef _WIN32
+        HANDLE job = g_hub.job;
+        g_hub.job = NULL;
+        if (job) TerminateJobObject(job, 0);
+#endif
         stop_backend_locked();
         sock_t srv = g_hub.srv_sock;
         g_hub.srv_sock = INVALID_SOCK;
         hub_unlock();
         if (srv != INVALID_SOCK) sock_close(srv);
+#ifdef _WIN32
+        if (job) CloseHandle(job);
+        Sleep(120);
+        ExitProcess(0);
+#else
+        sleep_ms(120);
+        _exit(0);
+#endif
     } else if (is_post && strcmp(path, "/v1/chat/completions") == 0) {
         if (body_len == 0) {
             const char *err = "{\"error\":\"Empty request\"}";
