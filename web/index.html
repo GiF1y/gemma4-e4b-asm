@@ -1150,11 +1150,19 @@
           ? num(s.load_percent, 0)
           : (loadTotalBytes > 0 ? (loadBytes / loadTotalBytes) * 100 : 0);
         const loadPct = Math.max(0, Math.min(99, loadPctRaw));
+        const loadEst = Boolean(s.load_estimated);
+        const loadEstTotalS = num(s.load_est_total_s, 0);
         const loadDoneGib = (loadBytes / (1024 ** 3)).toFixed(2);
         const loadTotalGib = (loadTotalBytes / (1024 ** 3)).toFixed(2);
         if (modelLoading) {
           badgeHold = null;
-          if (loadTotalBytes > 0 && loadBytes > 0) {
+          if (loadEst && loadPct > 0) {
+            const estPart = loadEstTotalS > 0 ? ` из ~${loadEstTotalS.toFixed(0)} с` : "";
+            gLoadVal.textContent = `~${loadPct.toFixed(0)}% • ${elapsed.toFixed(0)} с`;
+            setBar(gLoadBar, loadPct, "warn");
+            if (!generating) setBadge(`Загрузка ~${loadPct.toFixed(0)}% (${elapsed.toFixed(0)} с)`, "busy");
+            promptEl.placeholder = `Чтение модели с диска/USB (mmap): ~${loadPct.toFixed(0)}% • прошло ${elapsed.toFixed(0)} с${estPart}...`;
+          } else if (loadTotalBytes > 0 && loadBytes > 0) {
             gLoadVal.textContent = `${loadPct.toFixed(0)}% • ${elapsed.toFixed(0)} с`;
             setBar(gLoadBar, loadPct, "warn");
             if (!generating) setBadge(`Загрузка ${loadPct.toFixed(0)}% (${elapsed.toFixed(0)} с)`, "busy");
@@ -1211,7 +1219,9 @@
           const doneLabel = loadBytes >= (1024 ** 3)
             ? loadDoneGib
             : `${(loadBytes / (1024 * 1024)).toFixed(0)} МиБ`;
-          gMramVal.textContent = `${doneLabel} / ${loadTotalGib} ГиБ`;
+          gMramVal.textContent = loadEst
+            ? `${doneLabel} (mmap) / ${loadTotalGib} ГиБ`
+            : `${doneLabel} / ${loadTotalGib} ГиБ`;
         } else {
           gMramVal.textContent = mramMb >= 1024 ? `${(mramMb / 1024).toFixed(2)} ГиБ` : `${mramMb.toFixed(0)} МиБ`;
         }

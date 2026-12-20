@@ -2013,13 +2013,27 @@ static void handle_client(sock_t cli) {
             loaded_bytes = total_load_bytes;
         }
         double load_pct = 0.0;
+        int load_estimated = 0;
+        double est_total_s = 0.0;
         if (g_hub.ready) {
             load_pct = 100.0;
             loaded_bytes = total_load_bytes;
         } else if (g_hub.loading && total_load_bytes > 0) {
-            load_pct = ((double)loaded_bytes / (double)total_load_bytes) * 100.0;
-            if (load_pct > 99.0) load_pct = 99.0;
-            if (load_pct < 0.0) load_pct = 0.0;
+            double real_pct = ((double)loaded_bytes / (double)total_load_bytes) * 100.0;
+            if (real_pct > 99.0) real_pct = 99.0;
+            if (real_pct < 0.0) real_pct = 0.0;
+            /* Estimate USB cold-load time at ~20 MiB/s when Windows mmap hides in-flight reads */
+            est_total_s = (double)total_load_bytes / (20.0 * 1024.0 * 1024.0);
+            if (est_total_s < 15.0) est_total_s = 15.0;
+            load_pct = real_pct;
+            if (real_pct < 12.0 && elapsed_s > 4.0) {
+                double est_pct = (elapsed_s / est_total_s) * 100.0;
+                if (est_pct > 95.0) est_pct = 95.0;
+                if (est_pct > real_pct + 1.0) {
+                    load_pct = est_pct;
+                    load_estimated = 1;
+                }
+            }
         }
         int rlen = snprintf(
             resp, sizeof(resp),
@@ -2027,6 +2041,7 @@ static void handle_client(sock_t cli) {
             "\"active_model\":\"%s\",\"lite_available\":%s,\"lite_bytes\":%llu,"
             "\"device\":\"%s\",\"device_mode\":\"%s\",\"gpu_available\":%s,\"port\":%d,\"backend_port\":%d,"
             "\"load_elapsed_s\":%.1f,\"load_bytes\":%llu,\"load_total_bytes\":%llu,\"load_percent\":%.1f,"
+            "\"load_estimated\":%s,\"load_est_total_s\":%.0f,"
             "\"ram_used_mb\":%.1f,\"sys_ram_used_mb\":%.1f,"
             "\"sys_ram_total_mb\":%.1f,\"cpu_percent\":%.1f,"
             "\"model_bytes\":%llu,\"mmproj_bytes\":%llu,\"ctx\":%d,\"threads\":%d,"
@@ -2048,6 +2063,8 @@ static void handle_client(sock_t cli) {
             (unsigned long long)loaded_bytes,
             (unsigned long long)total_load_bytes,
             load_pct,
+            load_estimated ? "true" : "false",
+            est_total_s,
             proc_ram_mb, sys_used, sys_total, cpu_pct,
             (unsigned long long)act_mbytes,
             (unsigned long long)g_hub.mmproj_size,
