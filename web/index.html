@@ -1141,13 +1141,30 @@
 
         /* Loading gauge */
         const elapsed = num(s.load_elapsed_s, 0);
+        const loadBytes = num(s.load_bytes, 0);
+        const loadTotalBytes = num(s.load_total_bytes, 0) > 0
+          ? num(s.load_total_bytes, 0)
+          : (num(s.model_bytes, 0) + (visionEnabled ? num(s.mmproj_bytes, 0) : 0));
+        const loadPctRaw = Number.isFinite(Number(s.load_percent))
+          ? num(s.load_percent, 0)
+          : (loadTotalBytes > 0 ? (loadBytes / loadTotalBytes) * 100 : 0);
+        const loadPct = Math.max(0, Math.min(99, loadPctRaw));
+        const loadDoneGib = (loadBytes / (1024 ** 3)).toFixed(2);
+        const loadTotalGib = (loadTotalBytes / (1024 ** 3)).toFixed(2);
         if (modelLoading) {
           badgeHold = null;
-          gLoadVal.textContent = `${elapsed.toFixed(1)} с...`;
-          gLoadBar.className = "bar-fill warn indeterminate";
-          gLoadBar.style.width = "";
-          if (!generating) setBadge(`Загрузка (${elapsed.toFixed(0)} с)`, "busy");
-          promptEl.placeholder = "Подождите, модель загружается в ОЗУ...";
+          if (loadTotalBytes > 0 && loadBytes > 0) {
+            gLoadVal.textContent = `${loadPct.toFixed(0)}% • ${elapsed.toFixed(0)} с`;
+            setBar(gLoadBar, loadPct, "warn");
+            if (!generating) setBadge(`Загрузка ${loadPct.toFixed(0)}% (${elapsed.toFixed(0)} с)`, "busy");
+            promptEl.placeholder = `Загрузка модели: ${loadDoneGib} / ${loadTotalGib} ГиБ (${loadPct.toFixed(0)}%)...`;
+          } else {
+            gLoadVal.textContent = `0% • ${elapsed.toFixed(0)} с`;
+            gLoadBar.className = "bar-fill warn indeterminate";
+            gLoadBar.style.width = "";
+            if (!generating) setBadge(`Загрузка (${elapsed.toFixed(0)} с)`, "busy");
+            promptEl.placeholder = "Подождите, модель загружается в ОЗУ...";
+          }
         } else if (modelReady) {
           gLoadVal.textContent = `Готово (${elapsed.toFixed(1)} с)`;
           gLoadBar.className = "bar-fill ok";
@@ -1185,9 +1202,18 @@
         /* Model RAM gauge (blue normally; warn/err only under system RAM pressure) */
         const mramMb = num(s.ram_used_mb, 0);
         const expectedMb = (num(s.model_bytes, 0) + (visionEnabled ? num(s.mmproj_bytes, 0) : 0)) / (1024 * 1024) + 350;
-        const mramPct = expectedMb > 0 ? (mramMb / expectedMb) * 100 : 0;
+        const mramPct = modelLoading && loadTotalBytes > 0
+          ? loadPct
+          : (expectedMb > 0 ? (mramMb / expectedMb) * 100 : 0);
         const mramTone = sysPct >= 90 ? "err" : (sysPct >= 80 ? "warn" : "info");
-        gMramVal.textContent = mramMb >= 1024 ? `${(mramMb / 1024).toFixed(2)} ГиБ` : `${mramMb.toFixed(0)} МиБ`;
+        if (modelLoading && loadTotalBytes > 0) {
+          const doneLabel = loadBytes >= (1024 ** 3)
+            ? loadDoneGib
+            : `${(loadBytes / (1024 * 1024)).toFixed(0)} МиБ`;
+          gMramVal.textContent = `${doneLabel} / ${loadTotalGib} ГиБ`;
+        } else {
+          gMramVal.textContent = mramMb >= 1024 ? `${(mramMb / 1024).toFixed(2)} ГиБ` : `${mramMb.toFixed(0)} МиБ`;
+        }
         setBar(gMramBar, mramPct, mramTone);
 
         /* CPU gauge */

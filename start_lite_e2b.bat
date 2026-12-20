@@ -32,10 +32,15 @@ if not exist "%HUB%" (
   exit /b 1
 )
 
-echo [info] LITE MODE: Gemma 4 E2B Q4_0 ^(CPU, ctx=2048, low RAM^) starting on http://127.0.0.1:8080 ...
+set "GPU_ARGS="
+if exist "%GPU_SRV%" (
+  set "GPU_ARGS=--gpu-server "%GPU_SRV%" --gpu-server-dir "runtime\win-vulkan""
+)
+
+echo [info] LITE MODE: Gemma 4 E2B Q4_0 ^(starts on CPU, ctx=2048, GPU toggle available if Vulkan present^) starting on http://127.0.0.1:8080 ...
 start "" /b powershell -NoProfile -WindowStyle Hidden -Command "for($i=0;$i -lt 40;$i++){try{Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:8080/api/status' -TimeoutSec 1|Out-Null;Start-Process 'http://127.0.0.1:8080';break}catch{Start-Sleep -Milliseconds 300}}"
 
-"%HUB%" --server "%CPU_SRV%" --server-dir "runtime\win" --device cpu --ctx 2048 --model "%MODEL%" --model-lite "%MODEL_LITE%" --model-variant e2b --mmproj "%MMPROJ%" --web "web\index.html" --port 8080
+"%HUB%" --server "%CPU_SRV%" --server-dir "runtime\win" %GPU_ARGS% --device cpu --ctx 2048 --model "%MODEL%" --model-lite "%MODEL_LITE%" --model-variant e2b --mmproj "%MMPROJ%" --web "web\index.html" --port 8080
 set "EC=%ERRORLEVEL%"
 if not "%EC%"=="0" (
   echo [error] Hub exited with code %EC%. Check build\llama-server.log for details.

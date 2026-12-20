@@ -644,6 +644,34 @@ static void get_backend_metrics_locked(double *proc_ram_mb, double *cpu_pct) {
 #endif
 }
 
+static uint64_t get_backend_read_bytes_locked(void) {
+    if (!g_hub.backend_running) return 0;
+#ifdef _WIN32
+    if (!g_hub.pi.hProcess) return 0;
+    IO_COUNTERS io;
+    memset(&io, 0, sizeof(io));
+    if (GetProcessIoCounters(g_hub.pi.hProcess, &io)) {
+        return (uint64_t)io.ReadTransferCount;
+    }
+    return 0;
+#else
+    if (g_hub.pid <= 0) return 0;
+    char path[64];
+    snprintf(path, sizeof(path), "/proc/%d/io", (int)g_hub.pid);
+    FILE *fp = fopen(path, "r");
+    if (!fp) return 0;
+    unsigned long long rchar = 0, read_bytes = 0;
+    char key[64];
+    unsigned long long val = 0;
+    while (fscanf(fp, "%63s %llu", key, &val) == 2) {
+        if (strcmp(key, "rchar:") == 0) rchar = val;
+        else if (strcmp(key, "read_bytes:") == 0) read_bytes = val;
+    }
+    fclose(fp);
+    return (read_bytes >= rchar) ? (uint64_t)read_bytes : (uint64_t)rchar;
+#endif
+}
+
 /* -------------------------------------------------------------------------
  * Socket & HTTP primitives
  * ------------------------------------------------------------------------- */
@@ -1963,12 +1991,30 @@ static void handle_client(sock_t cli) {
         json_escape(g_hub.warning, warn_esc, sizeof(warn_esc));
         int vis_avail = (g_hub.mmproj_size > 0 && strcmp(g_hub.active_model, "e4b") == 0);
         uint64_t act_mbytes = get_active_model_size_locked();
+        int vis_for_load = g_hub.loading ? g_hub.desired_vision : g_hub.vision_enabled;
+        uint64_t total_load_bytes = act_mbytes + (vis_for_load ? g_hub.mmproj_size : 0);
+        uint64_t ram_bytes = (proc_ram_mb > 0.0) ? (uint64_t)(proc_ram_mb * 1024.0 * 1024.0) : 0;
+        uint64_t io_bytes = g_hub.backend_running ? get_backend_read_bytes_locked() : 0;
+        uint64_t loaded_bytes = (io_bytes > ram_bytes) ? io_bytes : ram_bytes;
+        if (total_load_bytes > 0 && loaded_bytes > total_load_bytes) {
+            loaded_bytes = total_load_bytes;
+        }
+        double load_pct = 0.0;
+        if (g_hub.ready) {
+            load_pct = 100.0;
+            loaded_bytes = total_load_bytes;
+        } else if (g_hub.loading && total_load_bytes > 0) {
+            load_pct = ((double)loaded_bytes / (double)total_load_bytes) * 100.0;
+            if (load_pct > 99.0) load_pct = 99.0;
+            if (load_pct < 0.0) load_pct = 0.0;
+        }
         int rlen = snprintf(
             resp, sizeof(resp),
             "{\"ready\":%s,\"loading\":%s,\"running\":%s,\"vision\":%s,\"vision_available\":%s,"
             "\"active_model\":\"%s\",\"lite_available\":%s,\"lite_bytes\":%llu,"
             "\"device\":\"%s\",\"device_mode\":\"%s\",\"gpu_available\":%s,\"port\":%d,\"backend_port\":%d,"
-            "\"load_elapsed_s\":%.1f,\"ram_used_mb\":%.1f,\"sys_ram_used_mb\":%.1f,"
+            "\"load_elapsed_s\":%.1f,\"load_bytes\":%llu,\"load_total_bytes\":%llu,\"load_percent\":%.1f,"
+            "\"ram_used_mb\":%.1f,\"sys_ram_used_mb\":%.1f,"
             "\"sys_ram_total_mb\":%.1f,\"cpu_percent\":%.1f,"
             "\"model_bytes\":%llu,\"mmproj_bytes\":%llu,\"ctx\":%d,\"threads\":%d,"
             "\"max_req_bytes\":%u,\"warning\":\"%s\",\"error\":\"%s\"}",
@@ -1985,7 +2031,11 @@ static void handle_client(sock_t cli) {
             g_hub.gpu_available ? "true" : "false",
             g_hub.port,
             g_hub.backend_port,
-            elapsed_s, proc_ram_mb, sys_used, sys_total, cpu_pct,
+            elapsed_s,
+            (unsigned long long)loaded_bytes,
+            (unsigned long long)total_load_bytes,
+            load_pct,
+            proc_ram_mb, sys_used, sys_total, cpu_pct,
             (unsigned long long)act_mbytes,
             (unsigned long long)g_hub.mmproj_size,
             g_hub.ctx_size, g_hub.threads,
