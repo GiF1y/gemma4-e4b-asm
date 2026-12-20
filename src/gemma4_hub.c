@@ -1163,6 +1163,10 @@ static int run_backend_attempt(int enable_vision, int use_gpu, uint64_t gen, cha
     qerr |= append_win_arg(&cmd, &ccap, &clen, "512");
     qerr |= append_win_arg(&cmd, &ccap, &clen, "-ub");
     qerr |= append_win_arg(&cmd, &ccap, &clen, "256");
+    qerr |= append_win_arg(&cmd, &ccap, &clen, "-lm");
+    qerr |= append_win_arg(&cmd, &ccap, &clen, "none");
+    qerr |= append_win_arg(&cmd, &ccap, &clen, "-lzm");
+    qerr |= append_win_arg(&cmd, &ccap, &clen, "off");
     qerr |= append_win_arg(&cmd, &ccap, &clen, "--no-webui");
     if (qerr || !cmd) {
         free(cmd);
