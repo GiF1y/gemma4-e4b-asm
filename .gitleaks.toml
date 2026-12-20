@@ -1,0 +1,15 @@
+title = "gemma4-e4b-asm gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Ignore large binary model weights and build outputs"
+paths = [
+  '''(^|/)build/''',
+  '''(^|/)models/''',
+  '''\.g4bin$''',
+  '''\.asmbin$''',
+  '''\.safetensors$''',
+  '''\.gguf$''',
+]

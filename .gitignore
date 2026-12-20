@@ -1,0 +1,37 @@
+# Build artifacts
+build/
+dist/
+bin/
+obj/
+obfuscated/
+*.o
+*.elf
+*.exe
+*.bin
+*.log
+SHA256SUMS.txt
+
+# Bundled portable runtimes (large binaries, keep out of git)
+runtime/
+
+# Model weights (large binaries, never commit)
+models/
+*.g4bin
+*.asmbin
+*.safetensors
+*.gguf
+*.pt
+*.pth
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Secrets
+.env
+.env.*
+*.key
+*.pem
+hf_token.txt

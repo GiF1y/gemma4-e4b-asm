@@ -1,0 +1,63 @@
+#!/usr/bin/env sh
+cd "$(dirname "$0")" || exit 1
+
+MODEL="models/google_gemma-4-E4B-it-Q4_0.gguf"
+MODEL_LITE="models/google_gemma-4-E2B-it-Q4_0.gguf"
+MMPROJ="models/mmproj-google_gemma-4-E4B-it-f16.gguf"
+CPU_SRV="$(find runtime/linux -maxdepth 2 -type f -name llama-server 2>/dev/null | head -n 1)"
+
+if [ ! -f "$MODEL" ]; then
+  echo "[error] Model not found: $MODEL"
+  exit 1
+fi
+if [ -z "$CPU_SRV" ] || [ ! -f "$CPU_SRV" ]; then
+  echo "[error] Linux CPU llama-server binary not found under runtime/linux/"
+  exit 1
+fi
+
+chmod +x "$CPU_SRV" 2>/dev/null || true
+chmod +x "./build/gemma4-hub" 2>/dev/null || true
+
+NCPUS="$(nproc 2>/dev/null || echo 2)"
+THREADS=$((NCPUS / 2))
+[ "$THREADS" -lt 1 ] && THREADS=1
+[ "$THREADS" -gt 12 ] && THREADS=12
+
+open_browser_when_ready() {
+  if ! command -v xdg-open >/dev/null 2>&1; then
+    return
+  fi
+  i=0
+  while [ "$i" -lt 120 ]; do
+    if command -v curl >/dev/null 2>&1; then
+      if curl -sf -m 1 http://127.0.0.1:8080/api/status >/dev/null 2>&1 || curl -sf -m 1 http://127.0.0.1:8080/health >/dev/null 2>&1; then
+        xdg-open "http://127.0.0.1:8080" >/dev/null 2>&1
+        return
+      fi
+    elif command -v wget >/dev/null 2>&1; then
+      if wget -q -T 1 -O /dev/null http://127.0.0.1:8080/api/status 2>/dev/null || wget -q -T 1 -O /dev/null http://127.0.0.1:8080/health 2>/dev/null; then
+        xdg-open "http://127.0.0.1:8080" >/dev/null 2>&1
+        return
+      fi
+    else
+      sleep 3
+      xdg-open "http://127.0.0.1:8080" >/dev/null 2>&1
+      return
+    fi
+    i=$((i + 1))
+    sleep 1
+  done
+}
+
+echo "[info] SAFE CPU MODE (no GPU, ctx=2048, threads=$THREADS)..."
+open_browser_when_ready &
+
+LITE_ARGS=""
+[ -f "$MODEL_LITE" ] && LITE_ARGS="--model-lite $MODEL_LITE"
+
+if [ -x "./build/gemma4-hub" ]; then
+  CPU_DIR="$(dirname "$CPU_SRV")"
+  exec ./build/gemma4-hub --server "$CPU_SRV" --server-dir "$CPU_DIR" --device cpu --ctx 2048 --model "$MODEL" $LITE_ARGS --mmproj "$MMPROJ" --web "web/index.html" --port 8080
+else
+  exec "$CPU_SRV" -m "$MODEL" --host 127.0.0.1 --port 8080 -c 2048 -t "$THREADS"
+fi

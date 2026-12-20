@@ -1,0 +1,1911 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23161b22'/%3E%3Cpath d='M16 5l3.2 7.8L27 16l-7.8 3.2L16 27l-3.2-7.8L5 16l7.8-3.2z' fill='%234c8dff'/%3E%3C/svg%3E">
+  <title>Gemma 4 E4B — Локальный чат</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0e1116;
+      --panel: #161b22;
+      --panel-2: #1f2630;
+      --border: #303846;
+      --text: #e6edf3;
+      --muted: #8f9cad;
+      --accent: #4c8dff;
+      --accent-hover: #679fff;
+      --user-bg: #1f3356;
+      --user-border: #34568d;
+      --bot-bg: #181e27;
+      --ok: #56d364;
+      --ok-bg: #142a19;
+      --ok-border: #2a5f35;
+      --warn: #e3b341;
+      --warn-bg: #2a2110;
+      --warn-border: #6b531c;
+      --err: #f85149;
+      --err-bg: #2d1415;
+      --err-border: #6e2b29;
+      --gpu: #58d5c9;
+      --gpu-bg: #112a29;
+      --gpu-border: #245c59;
+      --think: #b392f0;
+      --think-bg: #1f1a2d;
+      --think-border: #4a3b6e;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      font-size: 15px;
+      line-height: 1.5;
+    }
+
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      height: 100dvh;
+      max-width: 1080px;
+      margin: 0 auto;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px 12px;
+      padding: 11px 18px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+
+    .brand { min-width: 0; }
+    .brand h1 { margin: 0; font-size: 16px; font-weight: 600; }
+    .meta { font-size: 12px; color: var(--muted); margin-top: 2px; word-break: break-word; }
+
+    .actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+    .badge {
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    .badge.ok { color: var(--ok); background: var(--ok-bg); border-color: var(--ok-border); }
+    .badge.busy { color: var(--warn); background: var(--warn-bg); border-color: var(--warn-border); }
+    .badge.err { color: var(--err); background: var(--err-bg); border-color: var(--err-border); }
+
+    button.btn {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-size: 12.5px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    button.btn:hover:not(:disabled) { background: #293241; }
+    button.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.btn:focus-visible,
+    textarea:focus-visible,
+    .controls input:focus-visible,
+    .thought summary:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    button.vision-on { color: var(--ok); background: var(--ok-bg); border-color: var(--ok-border); }
+    button.gpu-on { color: var(--gpu); background: var(--gpu-bg); border-color: var(--gpu-border); }
+    button.gpu-on:hover:not(:disabled) { background: #163736; }
+    button.think-on { color: var(--think); background: var(--think-bg); border-color: var(--think-border); }
+    button.think-on:hover:not(:disabled) { background: #2a223d; }
+    button.quit-btn { color: var(--muted); }
+    button.quit-btn:hover:not(:disabled) { color: var(--err); border-color: var(--err-border); background: var(--err-bg); }
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      font-weight: 600;
+      padding: 10px 16px;
+      font-size: 13px;
+    }
+    button.primary:hover:not(:disabled) { background: var(--accent-hover); }
+    button.danger {
+      background: var(--err-bg);
+      border-color: var(--err-border);
+      color: var(--err);
+      font-weight: 600;
+      padding: 10px 16px;
+      font-size: 13px;
+    }
+    button.danger:hover:not(:disabled) { background: #3d1b1d; }
+
+    /* Live loading, RAM, CPU & Context telemetry bar (5 gauges on desktop) */
+    .telemetry {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 8px;
+      padding: 9px 18px;
+      background: #12161d;
+      border-bottom: 1px solid var(--border);
+    }
+    .gauge {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 9px;
+      min-width: 0;
+    }
+    .gauge-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 5px;
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+    .gauge-top > span:first-child {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .gauge-val {
+      color: var(--text);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .bar {
+      height: 6px;
+      background: var(--panel-2);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      border-radius: 999px;
+      transition: width 0.35s ease, background-color 0.35s ease;
+    }
+    .bar-fill.info { background: var(--accent); }
+    .bar-fill.ok { background: var(--ok); }
+    .bar-fill.warn { background: var(--warn); }
+    .bar-fill.err { background: var(--err); }
+    .bar-fill.indeterminate {
+      width: 45% !important;
+      animation: slide 1.2s ease-in-out infinite alternate;
+    }
+    @keyframes slide {
+      from { transform: translateX(0%); }
+      to   { transform: translateX(120%); }
+    }
+
+    /* Warning / error banner */
+    #alert-stack { display: flex; flex-direction: column; }
+    .alert-banner {
+      padding: 8px 18px;
+      font-size: 12.5px;
+      border-bottom: 1px solid var(--border);
+      word-break: break-word;
+    }
+    .alert-banner.warn { color: var(--warn); background: var(--warn-bg); border-bottom-color: var(--warn-border); }
+    .alert-banner.err { color: var(--err); background: var(--err-bg); border-bottom-color: var(--err-border); }
+
+    #messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .msg {
+      max-width: 82%;
+      padding: 10px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .msg.user { align-self: flex-end; background: var(--user-bg); border-color: var(--user-border); }
+    .msg.bot { align-self: flex-start; background: var(--bot-bg); }
+    .msg.sys {
+      align-self: center;
+      max-width: 92%;
+      font-size: 13px;
+      color: var(--muted);
+      background: transparent;
+      border-style: dashed;
+      text-align: center;
+    }
+    .msg .role {
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    details.thought {
+      margin-bottom: 8px;
+      background: var(--think-bg);
+      border: 1px solid var(--think-border);
+      border-radius: 8px;
+      padding: 5px 9px;
+      font-size: 12.5px;
+      white-space: normal;
+    }
+    details.thought summary {
+      cursor: pointer;
+      color: var(--think);
+      font-weight: 600;
+      user-select: none;
+      list-style: disclosure-closed inside;
+    }
+    details.thought[open] summary { list-style: disclosure-open inside; margin-bottom: 5px; }
+    .thought-body {
+      color: var(--muted);
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-height: 260px;
+      overflow-y: auto;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.45;
+    }
+    .msg .meta-note { font-size: 11.5px; color: var(--muted); margin-top: 6px; font-style: italic; }
+    .msg .gen-stats {
+      margin-top: 8px;
+      padding-top: 5px;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+      font-size: 11.5px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .msg .gen-stats.live { color: var(--accent); }
+    .msg img.thumb {
+      display: block;
+      max-width: 260px;
+      max-height: 200px;
+      border-radius: 8px;
+      margin-top: 6px;
+      border: 1px solid var(--border);
+    }
+
+    footer { padding: 10px 18px 14px; background: var(--panel); border-top: 1px solid var(--border); }
+    .controls {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px 10px;
+      margin-bottom: 8px;
+      font-size: 12px;
+      color: var(--muted);
+      flex-wrap: wrap;
+    }
+    .controls-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+    .controls-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .controls label { display: inline-flex; align-items: center; gap: 5px; }
+    .controls input[type="number"] {
+      width: 68px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 6px;
+      padding: 3px 6px;
+      font-size: 12px;
+    }
+    #ctx-hint { font-size: 11.5px; color: var(--warn); font-variant-numeric: tabular-nums; }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    /* Attachment preview chips (1 image + multiple text/code files) */
+    #preview-bar {
+      display: none;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+    #preview-bar.show { display: flex; }
+    .att-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      max-width: 100%;
+      padding: 4px 8px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 12px;
+      color: var(--text);
+    }
+    .att-chip img { height: 32px; width: auto; border-radius: 5px; flex-shrink: 0; }
+    .att-chip .att-label {
+      max-width: 240px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--muted);
+    }
+    .att-chip .att-tag {
+      font-size: 10px;
+      color: var(--accent);
+      background: #172338;
+      border: 1px solid #2b446e;
+      border-radius: 4px;
+      padding: 1px 4px;
+      flex-shrink: 0;
+    }
+    .att-chip .att-remove {
+      background: transparent;
+      border: 0;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 15px;
+      line-height: 1;
+      padding: 0 2px;
+      flex-shrink: 0;
+    }
+    .att-chip .att-remove:hover { color: var(--err); }
+
+    /* Composer row with inline SVG paperclip button */
+    .composer { display: flex; gap: 8px; align-items: flex-end; }
+    .clip-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 42px;
+      height: 42px;
+      flex-shrink: 0;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--muted);
+      cursor: pointer;
+      user-select: none;
+    }
+    .clip-btn:hover { color: var(--text); background: #293241; border-color: #465266; }
+    .clip-btn:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .clip-btn.disabled { opacity: 0.45; pointer-events: none; }
+    .clip-btn svg { width: 19px; height: 19px; }
+
+    textarea {
+      flex: 1;
+      resize: none;
+      min-height: 42px;
+      max-height: 160px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 14px;
+      outline: none;
+    }
+    textarea:focus { border-color: var(--accent); }
+    #stop-btn { display: none; }
+    #stop-btn.show { display: inline-block; }
+
+    @media (max-width: 780px) {
+      header, .telemetry, footer, .alert-banner { padding-left: 12px; padding-right: 12px; }
+      #messages { padding: 12px; }
+      .telemetry { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+      #gauge-ctx { grid-column: span 2; }
+      .msg { max-width: 94%; }
+      button.primary, button.danger { padding: 10px 12px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .bar-fill { transition: none; }
+      .bar-fill.indeterminate { animation: none; width: 60% !important; opacity: 0.7; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="brand">
+        <h1 id="app-title">Gemma 4 E4B — Локальный чат</h1>
+        <div class="meta" id="model-meta">Подключение к локальному движку...</div>
+      </div>
+      <div class="actions">
+        <button class="btn" id="model-btn" type="button" hidden disabled title="Переключение между основной E4B и облегчённой E2B (для слабых ПК)">E4B</button>
+        <button class="btn" id="device-btn" type="button" hidden disabled title="Переключение между GPU (Vulkan) и CPU">CPU</button>
+        <button class="btn" id="think-btn" type="button" title="Включает или выключает режим рассуждения (медленнее, но точнее на сложных задачах)">Мышление: ВЫКЛ</button>
+        <button class="btn" id="vision-btn" type="button" disabled title="Включает или выключает визуальный модуль отдельно">Зрение: ВЫКЛ</button>
+        <button class="btn" id="power-btn" type="button" disabled title="Выгрузить или загрузить модель в ОЗУ">Модель...</button>
+        <span class="badge busy" id="status-badge">Загрузка...</span>
+        <button class="btn" id="clear-btn" type="button">Новый чат</button>
+        <button class="btn quit-btn" id="quit-btn" type="button" disabled title="Полностью остановить локальный сервер">Остановить</button>
+      </div>
+    </header>
+
+    <section class="telemetry" aria-label="Загрузка и ресурсы модели">
+      <div class="gauge">
+        <div class="gauge-top">
+          <span>Загрузка</span>
+          <span class="gauge-val" id="g-load-val">0 с</span>
+        </div>
+        <div class="bar"><div class="bar-fill indeterminate" id="g-load-bar"></div></div>
+      </div>
+      <div class="gauge">
+        <div class="gauge-top">
+          <span>ОЗУ модели</span>
+          <span class="gauge-val" id="g-mram-val">0 МиБ</span>
+        </div>
+        <div class="bar"><div class="bar-fill info" id="g-mram-bar"></div></div>
+      </div>
+      <div class="gauge">
+        <div class="gauge-top">
+          <span>ОЗУ системы</span>
+          <span class="gauge-val" id="g-sram-val">0 / 0 ГиБ</span>
+        </div>
+        <div class="bar"><div class="bar-fill ok" id="g-sram-bar"></div></div>
+      </div>
+      <div class="gauge">
+        <div class="gauge-top">
+          <span>CPU</span>
+          <span class="gauge-val" id="g-cpu-val">0%</span>
+        </div>
+        <div class="bar"><div class="bar-fill ok" id="g-cpu-bar"></div></div>
+      </div>
+      <div class="gauge" id="gauge-ctx">
+        <div class="gauge-top">
+          <span>Контекст</span>
+          <span class="gauge-val" id="g-ctx-val">0 / 4 096</span>
+        </div>
+        <div class="bar"><div class="bar-fill ok" id="g-ctx-bar"></div></div>
+      </div>
+    </section>
+
+    <div id="alert-stack" aria-live="polite">
+      <div class="alert-banner warn" id="warn-banner" hidden></div>
+      <div class="alert-banner err" id="err-banner" hidden></div>
+    </div>
+
+    <main id="messages" role="log" aria-live="polite">
+      <div class="msg sys">
+        Полностью локальный режим (без интернета, Python и облачных API).<br>
+        Прикрепляйте текстовые файлы и код через скрепку слева; для изображений включите «Зрение» в шапке.
+      </div>
+    </main>
+
+    <footer>
+      <div id="preview-bar" aria-label="Прикреплённые файлы"></div>
+      <div class="controls">
+        <div class="controls-left">
+          <span>Enter — отправить, Shift+Enter — новая строка</span>
+          <span id="ctx-hint" hidden></span>
+        </div>
+        <div class="controls-right">
+          <label title="Максимальная длина одного ответа (не перезапускает модель)">Ответ (ток.): <input id="max-tokens" type="number" min="16" max="2048" value="256"></label>
+          <label title="Температура генерации (0 — максимально строго, 0.7 — баланс)">Temp: <input id="temperature" type="number" min="0" max="2" step="0.1" value="0.7"></label>
+        </div>
+      </div>
+      <form class="composer" id="chat-form">
+        <label class="clip-btn" id="attach-label" aria-label="Прикрепить файл" title="Прикрепить файл или изображение">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path>
+          </svg>
+          <input id="file-input" class="sr-only" type="file" multiple accept="image/*,.txt,.md,.csv,.tsv,.json,.yaml,.yml,.xml,.html,.css,.js,.ts,.py,.c,.h,.cpp,.cs,.go,.rs,.sql,.log,.ini,.toml,.bat,.sh">
+        </label>
+        <textarea id="prompt" rows="1" aria-label="Сообщение" placeholder="Подождите, модель загружается..."></textarea>
+        <button class="btn danger" id="stop-btn" type="button">Стоп</button>
+        <button class="btn primary" id="send-btn" type="submit" disabled>Отправить</button>
+      </form>
+    </footer>
+  </div>
+
+  <script>
+    const MAX_IMAGE_DIM = 1280;
+    const PASSTHROUGH_MAX_BYTES = 1200 * 1024;
+    const HARD_IMAGE_ENCODED_CAP = 8 * 1024 * 1024;
+    const MAX_TEXT_FILE_BYTES = 200 * 1024;
+    const DEFAULT_MAX_REQ_BYTES = 24 * 1024 * 1024;
+    const STATUS_POLL_MS = 1500;
+    const STATUS_TIMEOUT_MS = 8000;
+    const TEXT_EXTS = new Set([
+      "txt","md","csv","tsv","json","yaml","yml","xml","html","css","js","ts",
+      "py","c","h","cpp","cs","go","rs","sql","log","ini","toml","bat","sh"
+    ]);
+
+    const messagesEl = document.getElementById("messages");
+    const formEl = document.getElementById("chat-form");
+    const promptEl = document.getElementById("prompt");
+    const sendBtn = document.getElementById("send-btn");
+    const stopBtn = document.getElementById("stop-btn");
+    const clearBtn = document.getElementById("clear-btn");
+    const powerBtn = document.getElementById("power-btn");
+    const appTitleEl = document.getElementById("app-title");
+    const modelBtn = document.getElementById("model-btn");
+    const deviceBtn = document.getElementById("device-btn");
+    const thinkBtn = document.getElementById("think-btn");
+    const visionBtn = document.getElementById("vision-btn");
+    const quitBtn = document.getElementById("quit-btn");
+    const attachLabel = document.getElementById("attach-label");
+    const fileInput = document.getElementById("file-input");
+    const previewBar = document.getElementById("preview-bar");
+    const maxTokensEl = document.getElementById("max-tokens");
+    const tempEl = document.getElementById("temperature");
+    const metaEl = document.getElementById("model-meta");
+    const badgeEl = document.getElementById("status-badge");
+    const warnBanner = document.getElementById("warn-banner");
+    const errBanner = document.getElementById("err-banner");
+    const ctxHintEl = document.getElementById("ctx-hint");
+
+    const gLoadVal = document.getElementById("g-load-val");
+    const gLoadBar = document.getElementById("g-load-bar");
+    const gMramVal = document.getElementById("g-mram-val");
+    const gMramBar = document.getElementById("g-mram-bar");
+    const gSramVal = document.getElementById("g-sram-val");
+    const gSramBar = document.getElementById("g-sram-bar");
+    const gCpuVal = document.getElementById("g-cpu-val");
+    const gCpuBar = document.getElementById("g-cpu-bar");
+    const gCtxVal = document.getElementById("g-ctx-val");
+    const gCtxBar = document.getElementById("g-ctx-bar");
+
+    /* Each entry: { role: "user"|"assistant", text: string, imageDataUrl?: string|null } */
+    let history = [];
+    let visionEnabled = false;
+    let visionAvailable = false;
+    let thinkingEnabled = false;
+    let activeDevice = "";
+    let gpuAvailable = false;
+    let modelReady = false;
+    let modelRunning = false;
+    let modelLoading = false;
+    let currentCtx = 4096;
+    let currentMmprojMb = 0;
+    let maxReqBytes = DEFAULT_MAX_REQ_BYTES;
+    let lastExactCtxTokens = null; /* number | null from usage.prompt_tokens + completion_tokens */
+    let lastEstCtxTokens = 0;
+    let lastPrunedNote = "";
+    let generating = false;
+    let serverStopped = false;
+    let statusInFlight = false;
+    let pollTimer = null;
+    let genTimer = null;
+    let activeAbort = null;
+    let abortReason = "";
+    let chatEpoch = 0;
+    let badgeHold = null;
+    let pendingImage = null; /* { dataUrl, name, label } */
+    let pendingFiles = [];   /* Array<{ id, name, ext, content, sizeBytes, truncated }> */
+    let nextFileId = 1;
+    let imageLoadSeq = 0;
+
+    function num(v, fallback = 0) {
+      const n = Number(v);
+      return Number.isFinite(n) ? n : fallback;
+    }
+
+    function fmtInt(n) {
+      return Math.max(0, Math.round(num(n))).toLocaleString("ru-RU");
+    }
+
+    function formatBytesMb(bytes) {
+      return (num(bytes) / (1024 * 1024)).toFixed(0);
+    }
+
+    function formatBytesGib(bytes) {
+      return (num(bytes) / (1024 ** 3)).toFixed(2);
+    }
+
+    function formatKb(bytes) {
+      const b = num(bytes);
+      if (b >= 1024 * 1024) return (b / (1024 * 1024)).toFixed(2) + " МиБ";
+      return Math.max(1, Math.round(b / 1024)) + " КиБ";
+    }
+
+    function setBadge(text, cls) {
+      badgeEl.textContent = text;
+      badgeEl.className = "badge" + (cls ? " " + cls : "");
+    }
+
+    function setBar(el, pct, tone) {
+      const p = Math.max(0, Math.min(100, num(pct)));
+      el.className = "bar-fill " + (tone || "info");
+      el.style.width = p.toFixed(1) + "%";
+    }
+
+    function setBanner(el, text) {
+      const s = typeof text === "string" ? text.trim() : "";
+      if (s) {
+        el.textContent = s;
+        el.hidden = false;
+      } else {
+        el.textContent = "";
+        el.hidden = true;
+      }
+    }
+
+    function scrollToBottom(force) {
+      if (force) {
+        messagesEl.scrollTop = messagesEl.scrollHeight;
+        return;
+      }
+      const dist = messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight;
+      if (dist < 140) messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    function addMessage(kind, roleLabel, text, imgUrl) {
+      const box = document.createElement("div");
+      box.className = "msg " + kind;
+      if (roleLabel) {
+        const r = document.createElement("div");
+        r.className = "role";
+        r.textContent = roleLabel;
+        box.appendChild(r);
+      }
+      const body = document.createElement("div");
+      body.textContent = text;
+      box.appendChild(body);
+      if (imgUrl) {
+        const img = document.createElement("img");
+        img.className = "thumb";
+        img.src = imgUrl;
+        img.alt = "Изображение";
+        box.appendChild(img);
+      }
+      messagesEl.appendChild(box);
+      scrollToBottom(true);
+      return { box, body };
+    }
+
+    function setBotThought(box, bodyEl, thoughtText, isStreaming) {
+      let details = box.querySelector("details.thought");
+      const trimmed = (thoughtText || "").trim();
+      if (!trimmed) {
+        if (details) details.remove();
+        return;
+      }
+      if (!details) {
+        details = document.createElement("details");
+        details.className = "thought";
+        const summary = document.createElement("summary");
+        const content = document.createElement("div");
+        content.className = "thought-body";
+        details.appendChild(summary);
+        details.appendChild(content);
+        box.insertBefore(details, bodyEl);
+      }
+      const summary = details.querySelector("summary");
+      const content = details.querySelector(".thought-body");
+      summary.textContent = isStreaming
+        ? `Мышление (${trimmed.length} симв.)...`
+        : `Мышление (${trimmed.length} симв.)`;
+      content.textContent = trimmed;
+    }
+
+    function setBotMetaNote(box, text) {
+      let mEl = box.querySelector(".meta-note");
+      if (!text) {
+        if (mEl) mEl.remove();
+        return;
+      }
+      if (!mEl) {
+        mEl = document.createElement("div");
+        mEl.className = "meta-note";
+        box.appendChild(mEl);
+      }
+      mEl.textContent = text;
+    }
+
+    /* Separate inline <|channel>thought...<channel|> or <think>...</think> blocks cleanly */
+    function extractInlineThoughts(raw) {
+      if (!raw) return { thought: "", answer: "" };
+      const thoughts = [];
+      let answer = raw;
+
+      const patterns = [
+        /<\|channel>thought\r?\n?([\s\S]*?)<channel\|>/g,
+        /<think>([\s\S]*?)<\/think>/gi
+      ];
+      for (const re of patterns) {
+        answer = answer.replace(re, (_, inner) => {
+          if (inner && inner.trim()) thoughts.push(inner.trim());
+          return "";
+        });
+      }
+
+      /* Handle unclosed streaming thought tag */
+      const openMarkers = [
+        { tag: "<|channel>thought", re: /<\|channel>thought\r?\n?([\s\S]*)$/ },
+        { tag: "<think>", re: /<think>([\s\S]*)$/i }
+      ];
+      for (const om of openMarkers) {
+        const m = answer.match(om.re);
+        if (m) {
+          if (m[1] && m[1].trim()) thoughts.push(m[1].trim());
+          answer = answer.slice(0, m.index);
+        }
+      }
+
+      return {
+        thought: thoughts.join("\n\n"),
+        answer: answer
+      };
+    }
+
+    function clearPendingImage() {
+      imageLoadSeq++;
+      pendingImage = null;
+      renderPreviewBar();
+    }
+
+    function clearAllAttachments() {
+      imageLoadSeq++;
+      pendingImage = null;
+      pendingFiles = [];
+      fileInput.value = "";
+      renderPreviewBar();
+    }
+
+    function renderPreviewBar() {
+      /* Release any old image src cleanly before clearing DOM */
+      const oldImgs = previewBar.querySelectorAll("img");
+      for (const oi of oldImgs) oi.removeAttribute("src");
+      previewBar.textContent = "";
+
+      const hasAny = Boolean(pendingImage) || pendingFiles.length > 0;
+      previewBar.classList.toggle("show", hasAny);
+      if (!hasAny) {
+        updateCtxGauge();
+        return;
+      }
+
+      if (pendingImage) {
+        const chip = document.createElement("div");
+        chip.className = "att-chip";
+        const img = document.createElement("img");
+        img.src = pendingImage.dataUrl;
+        img.alt = "Миниатюра";
+        const lbl = document.createElement("span");
+        lbl.className = "att-label";
+        lbl.textContent = pendingImage.label;
+        lbl.title = pendingImage.label;
+        const rm = document.createElement("button");
+        rm.type = "button";
+        rm.className = "att-remove";
+        rm.setAttribute("aria-label", "Убрать изображение");
+        rm.textContent = "×";
+        rm.addEventListener("click", clearPendingImage);
+        chip.appendChild(img);
+        chip.appendChild(lbl);
+        chip.appendChild(rm);
+        previewBar.appendChild(chip);
+      }
+
+      for (const f of pendingFiles) {
+        const chip = document.createElement("div");
+        chip.className = "att-chip";
+        const tag = document.createElement("span");
+        tag.className = "att-tag";
+        tag.textContent = (f.ext || "TXT").toUpperCase();
+        const lbl = document.createElement("span");
+        lbl.className = "att-label";
+        const info = `${f.name} • ${formatKb(f.sizeBytes)}${f.truncated ? " (обрезан)" : ""}`;
+        lbl.textContent = info;
+        lbl.title = info;
+        const rm = document.createElement("button");
+        rm.type = "button";
+        rm.className = "att-remove";
+        rm.setAttribute("aria-label", "Убрать файл " + f.name);
+        rm.textContent = "×";
+        rm.addEventListener("click", () => {
+          pendingFiles = pendingFiles.filter((x) => x.id !== f.id);
+          renderPreviewBar();
+        });
+        chip.appendChild(tag);
+        chip.appendChild(lbl);
+        chip.appendChild(rm);
+        previewBar.appendChild(chip);
+      }
+
+      if (pendingFiles.length + (pendingImage ? 1 : 0) > 1) {
+        const clr = document.createElement("button");
+        clr.type = "button";
+        clr.className = "btn";
+        clr.textContent = "Убрать все";
+        clr.addEventListener("click", clearAllAttachments);
+        previewBar.appendChild(clr);
+      }
+
+      updateCtxGauge();
+    }
+
+    function syncComposerControls() {
+      const canSend = modelReady && !modelLoading && !generating && !serverStopped;
+      sendBtn.disabled = !canSend;
+      stopBtn.classList.toggle("show", generating);
+      sendBtn.style.display = generating ? "none" : "";
+      powerBtn.disabled = serverStopped || modelLoading || generating;
+      visionBtn.disabled = serverStopped || modelLoading || generating || !visionAvailable;
+      deviceBtn.disabled = serverStopped || modelLoading || generating || !gpuAvailable;
+      quitBtn.disabled = serverStopped;
+      const canAttach = !serverStopped && !modelLoading && !generating;
+      attachLabel.classList.toggle("disabled", !canAttach);
+      fileInput.disabled = !canAttach;
+    }
+
+    function syncThinkButton() {
+      thinkBtn.textContent = thinkingEnabled ? "Мышление: ВКЛ" : "Мышление: ВЫКЛ";
+      thinkBtn.classList.toggle("think-on", thinkingEnabled);
+    }
+
+    function readMaxTokens() {
+      const raw = parseInt(maxTokensEl.value, 10);
+      const cap = Math.min(2048, Math.max(256, Math.floor(currentCtx / 2)));
+      return Number.isFinite(raw) ? Math.max(16, Math.min(cap, raw)) : Math.min(256, cap);
+    }
+
+    function readTemperature() {
+      const raw = parseFloat(tempEl.value);
+      return Number.isFinite(raw) ? Math.max(0, Math.min(2, raw)) : 0.7;
+    }
+
+    function estimateTextTokens(str) {
+      if (!str) return 0;
+      let ascii = 0;
+      let other = 0;
+      for (let i = 0; i < str.length; i++) {
+        if (str.charCodeAt(i) < 128) ascii++;
+        else other++;
+      }
+      return Math.ceil(ascii / 3.5 + other * 0.6);
+    }
+
+    function estimateEntryTokens(entry, includeImage) {
+      let t = 12 + estimateTextTokens(entry.text);
+      if (entry.imageDataUrl) {
+        t += includeImage ? 512 : estimateTextTokens("[ранее прикреплённое изображение]");
+      }
+      return t;
+    }
+
+    function estimateDraftTokens() {
+      let t = estimateTextTokens(promptEl.value || "");
+      for (const f of pendingFiles) {
+        t += 16 + estimateTextTokens(f.content);
+      }
+      if (pendingImage && visionEnabled) t += 512;
+      return t;
+    }
+
+    function updateCtxGauge() {
+      if (currentCtx <= 0) {
+        gCtxVal.textContent = "0 / 0";
+        setBar(gCtxBar, 0, "ok");
+        return;
+      }
+      const draftTok = estimateDraftTokens();
+      let total = 0;
+      let exact = false;
+      if (history.length === 0) {
+        total = draftTok;
+        exact = (draftTok === 0);
+      } else if (lastExactCtxTokens !== null && lastExactCtxTokens >= 0) {
+        total = lastExactCtxTokens + draftTok;
+        exact = (draftTok === 0);
+      } else {
+        total = lastEstCtxTokens + draftTok;
+        exact = false;
+      }
+      const pct = (total / currentCtx) * 100;
+      const tone = pct >= 85 ? "err" : (pct >= 65 ? "warn" : "ok");
+      gCtxVal.textContent = `${exact ? "" : "~"}${fmtInt(total)} / ${fmtInt(currentCtx)}`;
+      setBar(gCtxBar, pct, tone);
+    }
+
+    function setCtxPrunedHint(prunedMsgs, prunedImgs) {
+      const parts = [];
+      if (prunedMsgs > 0) parts.push(`-${prunedMsgs} сообщ.`);
+      if (prunedImgs > 0) parts.push(`-${prunedImgs} старых фото`);
+      lastPrunedNote = parts.length > 0 ? ("Контекст сжат: " + parts.join(", ")) : "";
+      if (lastPrunedNote) {
+        ctxHintEl.textContent = lastPrunedNote;
+        ctxHintEl.hidden = false;
+      } else {
+        ctxHintEl.textContent = "";
+        ctxHintEl.hidden = true;
+      }
+    }
+
+    function buildPayloadMessages(entries, maxTokens) {
+      let lastImgIdx = -1;
+      for (let i = entries.length - 1; i >= 0; i--) {
+        if (entries[i].role === "user" && entries[i].imageDataUrl && visionEnabled) {
+          lastImgIdx = i;
+          break;
+        }
+      }
+      let prunedImgs = 0;
+      for (let i = 0; i < entries.length; i++) {
+        if (entries[i].role === "user" && entries[i].imageDataUrl && i !== lastImgIdx) {
+          prunedImgs++;
+        }
+      }
+
+      const budget = Math.max(512, currentCtx - maxTokens - 128);
+      const reqCharCap = Math.max(256 * 1024, Math.floor(maxReqBytes * 0.85));
+
+      let startIdx = 0;
+      const calcTotal = (from) => {
+        let tok = 0;
+        let bytes = 256;
+        for (let i = from; i < entries.length; i++) {
+          const withImg = (i === lastImgIdx);
+          tok += estimateEntryTokens(entries[i], withImg);
+          bytes += (entries[i].text ? entries[i].text.length * 2 : 0)
+                 + (withImg && entries[i].imageDataUrl ? entries[i].imageDataUrl.length : 64) + 128;
+        }
+        return { tok, bytes };
+      };
+
+      let est = calcTotal(startIdx);
+      while (startIdx < entries.length - 1 && (est.tok > budget || est.bytes > reqCharCap)) {
+        startIdx++;
+        if (startIdx < entries.length - 1 && entries[startIdx].role === "assistant") {
+          startIdx++;
+        }
+        est = calcTotal(startIdx);
+      }
+
+      const prunedMsgs = startIdx;
+      const messages = [];
+      for (let i = startIdx; i < entries.length; i++) {
+        const e = entries[i];
+        if (e.role === "user" && e.imageDataUrl) {
+          if (i === lastImgIdx) {
+            messages.push({
+              role: "user",
+              content: [
+                { type: "image_url", image_url: { url: e.imageDataUrl } },
+                { type: "text", text: e.text }
+              ]
+            });
+          } else {
+            const note = e.text ? `${e.text}\n[ранее прикреплённое изображение]` : "[ранее прикреплённое изображение]";
+            messages.push({ role: "user", content: note });
+          }
+        } else {
+          messages.push({ role: e.role, content: e.text });
+        }
+      }
+
+      return { messages, estTokens: est.tok, prunedMsgs, prunedImgs };
+    }
+
+    async function parseErrorResponse(res) {
+      let raw = "";
+      try { raw = await res.text(); } catch (_) { return "HTTP " + res.status; }
+      if (!raw) return "HTTP " + res.status;
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.error) {
+          if (typeof parsed.error === "string") return parsed.error;
+          if (typeof parsed.error.message === "string") return parsed.error.message;
+          return JSON.stringify(parsed.error);
+        }
+        if (parsed && typeof parsed.message === "string") return parsed.message;
+      } catch (_) {}
+      const clean = raw.replace(/\s+/g, " ").trim().slice(0, 220);
+      return clean ? `HTTP ${res.status}: ${clean}` : ("HTTP " + res.status);
+    }
+
+    function scheduleStatusRefresh(delayMs) {
+      if (serverStopped) return;
+      if (pollTimer) clearTimeout(pollTimer);
+      pollTimer = setTimeout(() => {
+        pollTimer = null;
+        refreshStatus();
+      }, delayMs);
+    }
+
+    function stopGenerationTimer() {
+      if (genTimer) {
+        clearInterval(genTimer);
+        genTimer = null;
+      }
+    }
+
+    function handleDisconnect(reasonText) {
+      modelReady = false;
+      modelRunning = false;
+      modelLoading = false;
+      badgeHold = null;
+      setBadge("Нет связи", "err");
+      gLoadVal.textContent = "Нет связи";
+      gLoadBar.className = "bar-fill err";
+      gLoadBar.style.width = "100%";
+      gMramVal.textContent = "—";
+      setBar(gMramBar, 0, "info");
+      gCpuVal.textContent = "—";
+      setBar(gCpuBar, 0, "ok");
+      deviceBtn.hidden = true;
+      promptEl.placeholder = "Нет связи с локальным сервером...";
+      if (reasonText) setBanner(errBanner, reasonText);
+      syncComposerControls();
+    }
+
+    async function refreshStatus() {
+      if (serverStopped || statusInFlight) return;
+      statusInFlight = true;
+      const ac = new AbortController();
+      const timeoutId = setTimeout(() => ac.abort(), STATUS_TIMEOUT_MS);
+      try {
+        const res = await fetch("/api/status", { cache: "no-store", signal: ac.signal });
+        if (!res.ok) throw new Error(await parseErrorResponse(res));
+        let s;
+        try { s = await res.json(); } catch (_) { throw new Error("Некорректный JSON от /api/status"); }
+
+        const prevReady = modelReady;
+        modelReady = Boolean(s.ready);
+        modelRunning = Boolean(s.running);
+        modelLoading = Boolean(s.loading);
+        visionEnabled = Boolean(s.vision);
+        visionAvailable = Boolean(s.vision_available);
+        gpuAvailable = Boolean(s.gpu_available);
+        activeDevice = typeof s.active_device === "string"
+          ? s.active_device.toLowerCase()
+          : (typeof s.device === "string" ? s.device.toLowerCase() : "");
+
+        const ctxVal = Math.round(num(s.ctx, 4096));
+        if (ctxVal > 0) {
+          currentCtx = ctxVal;
+          const maxOutCap = Math.min(2048, Math.max(256, Math.floor(currentCtx / 2)));
+          maxTokensEl.max = String(maxOutCap);
+        }
+        const reportedMaxReq = num(s.max_req_bytes, 0);
+        if (reportedMaxReq > 0) maxReqBytes = reportedMaxReq;
+
+        const mGib = formatBytesGib(s.model_bytes);
+        const vMb = formatBytesMb(s.mmproj_bytes);
+        currentMmprojMb = num(vMb, 0);
+        const threads = Math.round(num(s.threads, 1));
+        const devLabel = activeDevice === "gpu" ? "GPU Vulkan" : "CPU";
+        const vLabel = visionEnabled
+          ? `Зрение ВКЛ (+${vMb} МиБ)`
+          : (visionAvailable ? "Зрение ВЫКЛ (0 МиБ ОЗУ)" : "Зрение недоступно");
+        const activeModel = typeof s.active_model === "string" ? s.active_model.toLowerCase() : "e4b";
+        const liteAvailable = Boolean(s.lite_available);
+        const modelLabel = activeModel === "e2b" ? "Gemma 4 E2B" : "Gemma 4 E4B";
+        appTitleEl.textContent = `${modelLabel} — Локальный чат`;
+        if (liteAvailable) {
+          modelBtn.hidden = false;
+          modelBtn.textContent = activeModel === "e2b" ? "Модель: E2B" : "Модель: E4B";
+          modelBtn.disabled = modelLoading || generating || serverStopped;
+          modelBtn.title = activeModel === "e2b"
+            ? "Облегчённая E2B (для слабых ПК). Нажмите, чтобы переключиться на полную E4B"
+            : "Основная E4B. Нажмите, чтобы переключиться на облегчённую E2B (меньше ОЗУ)";
+          modelBtn.dataset.activeModel = activeModel;
+        } else {
+          modelBtn.hidden = true;
+        }
+        metaEl.textContent = `${modelLabel} (${mGib} ГиБ) • ${devLabel} • ${vLabel} • ${threads} пот. • ctx ${fmtInt(currentCtx)}`;
+
+        /* Manual GPU / CPU switch button */
+        if (activeDevice === "gpu" || activeDevice === "cpu") {
+          deviceBtn.hidden = false;
+          if (activeDevice === "gpu") {
+            deviceBtn.textContent = "GPU (Vulkan)";
+            deviceBtn.className = "btn gpu-on";
+            deviceBtn.title = gpuAvailable
+              ? "Активен GPU (Vulkan). Нажмите, чтобы переключиться на CPU"
+              : "Активен GPU (Vulkan)";
+          } else {
+            deviceBtn.textContent = "CPU";
+            deviceBtn.className = "btn";
+            deviceBtn.title = gpuAvailable
+              ? "Активен CPU. Нажмите, чтобы переключиться на GPU (Vulkan)"
+              : "GPU (Vulkan) недоступен на этом ПК — используется CPU";
+          }
+        } else {
+          deviceBtn.hidden = true;
+        }
+
+        /* Alerts */
+        setBanner(warnBanner, typeof s.warning === "string" ? s.warning : "");
+        setBanner(errBanner, typeof s.error === "string" ? s.error : "");
+
+        /* Loading gauge */
+        const elapsed = num(s.load_elapsed_s, 0);
+        if (modelLoading) {
+          badgeHold = null;
+          gLoadVal.textContent = `${elapsed.toFixed(1)} с...`;
+          gLoadBar.className = "bar-fill warn indeterminate";
+          gLoadBar.style.width = "";
+          if (!generating) setBadge(`Загрузка (${elapsed.toFixed(0)} с)`, "busy");
+          promptEl.placeholder = "Подождите, модель загружается в ОЗУ...";
+        } else if (modelReady) {
+          gLoadVal.textContent = `Готово (${elapsed.toFixed(1)} с)`;
+          gLoadBar.className = "bar-fill ok";
+          gLoadBar.style.width = "100%";
+          if (!generating) {
+            if (!prevReady) badgeHold = null;
+            if (badgeHold) setBadge(badgeHold.text, badgeHold.cls);
+            else setBadge("Готов", "ok");
+          }
+          promptEl.placeholder = "Задайте вопрос...";
+        } else if (typeof s.error === "string" && s.error.trim()) {
+          badgeHold = null;
+          gLoadVal.textContent = "Ошибка";
+          gLoadBar.className = "bar-fill err";
+          gLoadBar.style.width = "100%";
+          if (!generating) setBadge("Ошибка", "err");
+          promptEl.placeholder = "Ошибка загрузки модели (см. сообщение выше)";
+        } else {
+          badgeHold = null;
+          gLoadVal.textContent = "Выгружена";
+          gLoadBar.className = "bar-fill info";
+          gLoadBar.style.width = "0%";
+          if (!generating) setBadge("Выгружена", "");
+          promptEl.placeholder = "Модель выгружена. Нажмите «Загрузить».";
+        }
+
+        /* System RAM gauge */
+        const sysUsedMb = num(s.sys_ram_used_mb, 0);
+        const sysTotMb = num(s.sys_ram_total_mb, 0);
+        const sysPct = sysTotMb > 0 ? (sysUsedMb / sysTotMb) * 100 : 0;
+        const sysTone = sysPct >= 90 ? "err" : (sysPct >= 80 ? "warn" : "ok");
+        gSramVal.textContent = `${(sysUsedMb / 1024).toFixed(1)} / ${(sysTotMb / 1024).toFixed(1)} ГиБ`;
+        setBar(gSramBar, sysPct, sysTone);
+
+        /* Model RAM gauge (blue normally; warn/err only under system RAM pressure) */
+        const mramMb = num(s.ram_used_mb, 0);
+        const expectedMb = (num(s.model_bytes, 0) + (visionEnabled ? num(s.mmproj_bytes, 0) : 0)) / (1024 * 1024) + 350;
+        const mramPct = expectedMb > 0 ? (mramMb / expectedMb) * 100 : 0;
+        const mramTone = sysPct >= 90 ? "err" : (sysPct >= 80 ? "warn" : "info");
+        gMramVal.textContent = mramMb >= 1024 ? `${(mramMb / 1024).toFixed(2)} ГиБ` : `${mramMb.toFixed(0)} МиБ`;
+        setBar(gMramBar, mramPct, mramTone);
+
+        /* CPU gauge */
+        const cpu = Math.max(0, Math.min(100, num(s.cpu_percent, 0)));
+        const cpuTone = cpu >= 85 ? "err" : (cpu >= 65 ? "warn" : "ok");
+        gCpuVal.textContent = `${cpu.toFixed(0)}%`;
+        setBar(gCpuBar, cpu, cpuTone);
+
+        /* Context gauge */
+        updateCtxGauge();
+
+        /* Buttons */
+        visionBtn.textContent = visionEnabled ? "Зрение: ВКЛ" : "Зрение: ВЫКЛ";
+        visionBtn.classList.toggle("vision-on", visionEnabled);
+        visionBtn.title = visionAvailable
+          ? `Переключает визуальный модуль (~${vMb} МиБ)`
+          : "Файл mmproj не найден рядом с моделью";
+        powerBtn.textContent = modelRunning ? "Выгрузить" : "Загрузить";
+        if (!visionEnabled && pendingImage) clearPendingImage();
+        syncComposerControls();
+      } catch (e) {
+        if (serverStopped) return;
+        const msg = e && e.name === "AbortError"
+          ? "Таймаут ответа от /api/status"
+          : (e && e.message ? e.message : "Сервер недоступен");
+        handleDisconnect(msg);
+      } finally {
+        clearTimeout(timeoutId);
+        statusInFlight = false;
+        if (!serverStopped) scheduleStatusRefresh(STATUS_POLL_MS);
+      }
+    }
+
+    thinkBtn.addEventListener("click", () => {
+      thinkingEnabled = !thinkingEnabled;
+      syncThinkButton();
+    });
+
+    modelBtn.addEventListener("click", async () => {
+      if (modelLoading || generating || serverStopped) return;
+      const cur = modelBtn.dataset.activeModel || "e4b";
+      const target = cur === "e2b" ? "e4b" : "e2b";
+      modelBtn.disabled = true;
+      addMessage("sys", "", target === "e2b"
+        ? "Переключение на облегчённую модель Gemma 4 E2B Q4_0 (экономия ОЗУ)..."
+        : "Переключение на основную модель Gemma 4 E4B Q4_0...");
+      try {
+        const res = await fetch("/api/model/select", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ model: target })
+        });
+        if (!res.ok) throw new Error(await parseErrorResponse(res));
+      } catch (e) {
+        addMessage("sys", "", "Ошибка переключения модели: " + (e.message || e));
+      }
+      scheduleStatusRefresh(250);
+    });
+
+    deviceBtn.addEventListener("click", async () => {
+      if (modelLoading || generating || !gpuAvailable || serverStopped) return;
+      const target = activeDevice === "gpu" ? "cpu" : "gpu";
+      badgeHold = null;
+      deviceBtn.disabled = true;
+      sendBtn.disabled = true;
+      addMessage("sys", "", target === "gpu"
+        ? "Переключение движка на GPU (Vulkan)..."
+        : "Переключение движка на CPU...");
+      try {
+        const res = await fetch("/api/device", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ device: target })
+        });
+        if (!res.ok) throw new Error(await parseErrorResponse(res));
+      } catch (e) {
+        addMessage("sys", "", "Ошибка переключения устройства: " + (e.message || e));
+      } finally {
+        scheduleStatusRefresh(200);
+      }
+    });
+
+    powerBtn.addEventListener("click", async () => {
+      if (modelLoading || generating || serverStopped) return;
+      powerBtn.disabled = true;
+      badgeHold = null;
+      const unloading = modelRunning;
+      const endpoint = unloading ? "/api/model/unload" : "/api/model/load";
+      addMessage("sys", "", unloading ? "Выгрузка модели из ОЗУ..." : "Загрузка модели в ОЗУ...");
+      try {
+        const res = await fetch(endpoint, { method: "POST" });
+        if (!res.ok) throw new Error(await parseErrorResponse(res));
+      } catch (e) {
+        addMessage("sys", "", "Ошибка управления моделью: " + (e.message || e));
+      } finally {
+        scheduleStatusRefresh(200);
+      }
+    });
+
+    visionBtn.addEventListener("click", async () => {
+      if (modelLoading || generating || !visionAvailable || serverStopped) return;
+      const target = !visionEnabled;
+      badgeHold = null;
+      visionBtn.disabled = true;
+      sendBtn.disabled = true;
+      const vText = currentMmprojMb > 0 ? `${currentMmprojMb} МиБ` : "mmproj";
+      addMessage("sys", "", target
+        ? `Перезапуск с визуальным модулем (+${vText} ОЗУ)...`
+        : `Выгрузка визуального модуля (освобождение ~${vText} ОЗУ)...`);
+      try {
+        const res = await fetch("/api/vision", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ enable: target })
+        });
+        if (!res.ok) throw new Error(await parseErrorResponse(res));
+      } catch (e) {
+        addMessage("sys", "", "Ошибка переключения зрения: " + (e.message || e));
+      } finally {
+        scheduleStatusRefresh(200);
+      }
+    });
+
+    quitBtn.addEventListener("click", async () => {
+      if (serverStopped) return;
+      if (!confirm("Остановить локальный сервер Gemma 4 и выгрузить модель?")) return;
+      if (activeAbort) {
+        abortReason = "quit";
+        activeAbort.abort();
+      }
+      quitBtn.disabled = true;
+      powerBtn.disabled = true;
+      visionBtn.disabled = true;
+      deviceBtn.disabled = true;
+      sendBtn.disabled = true;
+      try {
+        const res = await fetch("/api/quit", { method: "POST" });
+        if (!res.ok) throw new Error(await parseErrorResponse(res));
+        serverStopped = true;
+        if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+        stopGenerationTimer();
+        modelReady = false;
+        modelRunning = false;
+        modelLoading = false;
+        badgeHold = null;
+        setBadge("Остановлен", "");
+        gLoadVal.textContent = "Остановлен";
+        gLoadBar.className = "bar-fill info";
+        gLoadBar.style.width = "0%";
+        promptEl.placeholder = "Сервер остановлен. Можно закрыть вкладку.";
+        setBanner(warnBanner, "");
+        setBanner(errBanner, "");
+        addMessage("sys", "", "Сервер остановлен. Модель выгружена из памяти — можно закрыть вкладку.");
+        syncComposerControls();
+      } catch (e) {
+        addMessage("sys", "", "Не удалось остановить сервер: " + (e.message || e));
+        syncComposerControls();
+      }
+    });
+
+    function getFileExt(name) {
+      const idx = (name || "").lastIndexOf(".");
+      return idx >= 0 ? name.slice(idx + 1).toLowerCase() : "";
+    }
+
+    function isImageFile(file) {
+      if (file.type && file.type.startsWith("image/")) return true;
+      return ["png","jpg","jpeg","webp","gif","bmp","avif"].includes(getFileExt(file.name));
+    }
+
+    function isTextFile(file) {
+      if (file.type && (file.type.startsWith("text/") || /json|xml|javascript|yaml/.test(file.type))) return true;
+      return TEXT_EXTS.has(getFileExt(file.name));
+    }
+
+    function readFileAsDataUrl(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(new Error("Не удалось прочитать файл изображения."));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function readFileAsTextSafe(file) {
+      return new Promise((resolve, reject) => {
+        const truncated = file.size > MAX_TEXT_FILE_BYTES;
+        const slice = truncated ? file.slice(0, MAX_TEXT_FILE_BYTES) : file;
+        const reader = new FileReader();
+        reader.onload = () => {
+          let txt = String(reader.result || "");
+          if (txt.includes("\u0000")) {
+            reject(new Error("Файл похож на бинарный — поддерживаются текст, код и изображения."));
+            return;
+          }
+          if (truncated) txt += "\n... [файл обрезан до 200 КиБ]";
+          resolve({ content: txt, truncated });
+        };
+        reader.onerror = () => reject(new Error("Не удалось прочитать текстовый файл."));
+        reader.readAsText(slice, "UTF-8");
+      });
+    }
+
+    function loadImageElement(src) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error("Файл не является поддерживаемым изображением."));
+        img.src = src;
+      });
+    }
+
+    function canvasToJpegDataUrl(img, maxDim, quality) {
+      let w = img.naturalWidth || img.width;
+      let h = img.naturalHeight || img.height;
+      if (!w || !h) throw new Error("Пустое изображение (0x0).");
+      const scale = Math.min(1, maxDim / Math.max(w, h));
+      w = Math.max(1, Math.round(w * scale));
+      h = Math.max(1, Math.round(h * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Canvas недоступен для сжатия изображения.");
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+      return { dataUrl: canvas.toDataURL("image/jpeg", quality), w, h };
+    }
+
+    async function prepareImage(file) {
+      const cap = Math.min(HARD_IMAGE_ENCODED_CAP, Math.max(512 * 1024, Math.floor(maxReqBytes * 0.5)));
+      const origDataUrl = await readFileAsDataUrl(file);
+      const img = await loadImageElement(origDataUrl);
+      const origW = img.naturalWidth || img.width;
+      const origH = img.naturalHeight || img.height;
+      const approxOrigBytes = Math.ceil(origDataUrl.length * 0.75);
+      const simpleType = /^data:image\/(jpeg|png|webp);base64,/.test(origDataUrl);
+
+      if (simpleType && Math.max(origW, origH) <= MAX_IMAGE_DIM && origDataUrl.length <= PASSTHROUGH_MAX_BYTES && origDataUrl.length <= cap) {
+        return {
+          dataUrl: origDataUrl,
+          name: file.name,
+          label: `${file.name} • ${origW}×${origH} • ${formatKb(approxOrigBytes)}`
+        };
+      }
+
+      const attempts = [
+        [MAX_IMAGE_DIM, 0.85],
+        [MAX_IMAGE_DIM, 0.72],
+        [1024, 0.65],
+        [800, 0.55]
+      ];
+      for (const [dim, q] of attempts) {
+        const out = canvasToJpegDataUrl(img, dim, q);
+        if (out.dataUrl.length <= cap) {
+          const encBytes = Math.ceil(out.dataUrl.length * 0.75);
+          return {
+            dataUrl: out.dataUrl,
+            name: file.name,
+            label: `${file.name} • ${out.w}×${out.h} • ${formatKb(encBytes)} (сжато)`
+          };
+        }
+      }
+      throw new Error(`Изображение слишком большое даже после сжатия (лимит ~${formatKb(cap * 0.75)}).`);
+    }
+
+    function setBotStats(box, text, isLive) {
+      let el = box.querySelector(".gen-stats");
+      if (!text) {
+        if (el) el.remove();
+        return;
+      }
+      if (!el) {
+        el = document.createElement("div");
+        el.className = "gen-stats";
+        box.appendChild(el);
+      }
+      el.className = isLive ? "gen-stats live" : "gen-stats";
+      el.textContent = text;
+    }
+
+    async function handleIncomingFiles(files) {
+      if (!files || files.length === 0) return;
+
+      for (const file of files) {
+        const fname = file.name && file.name.trim()
+          ? file.name
+          : (isImageFile(file) ? `pasted-image-${Date.now()}.png` : `pasted-file-${Date.now()}.txt`);
+        const namedFile = file.name && file.name.trim()
+          ? file
+          : new File([file], fname, { type: file.type || "application/octet-stream" });
+
+        if (isImageFile(namedFile)) {
+          if (!visionEnabled) {
+            addMessage("sys", "", "Чтобы анализировать картинки, включите «Зрение: ВЫКЛ → ВКЛ» в шапке.");
+            continue;
+          }
+          const seq = ++imageLoadSeq;
+          try {
+            const info = await prepareImage(namedFile);
+            if (seq !== imageLoadSeq) continue;
+            if (!visionEnabled) {
+              addMessage("sys", "", "Чтобы анализировать картинки, включите «Зрение: ВЫКЛ → ВКЛ» в шапке.");
+              continue;
+            }
+            pendingImage = info;
+            renderPreviewBar();
+          } catch (e) {
+            if (seq !== imageLoadSeq) continue;
+            addMessage("sys", "", `Не удалось прикрепить «${namedFile.name}»: ` + (e.message || e));
+          }
+        } else if (isTextFile(namedFile) || namedFile.size <= MAX_TEXT_FILE_BYTES * 2) {
+          try {
+            const res = await readFileAsTextSafe(namedFile);
+            pendingFiles.push({
+              id: nextFileId++,
+              name: namedFile.name,
+              ext: getFileExt(namedFile.name),
+              content: res.content,
+              sizeBytes: namedFile.size,
+              truncated: res.truncated
+            });
+            renderPreviewBar();
+          } catch (e) {
+            addMessage("sys", "", `Не удалось прочитать «${namedFile.name}»: ` + (e.message || e));
+          }
+        } else {
+          addMessage("sys", "", `Формат файла «${namedFile.name}» не поддерживается для текстового чтения.`);
+        }
+      }
+    }
+
+    fileInput.addEventListener("change", async () => {
+      const files = fileInput.files ? Array.from(fileInput.files) : [];
+      fileInput.value = "";
+      await handleIncomingFiles(files);
+    });
+
+    /* Allow pasting screenshots, images, and copied files with Ctrl+V */
+    document.addEventListener("paste", async (e) => {
+      const dt = e.clipboardData;
+      if (!dt) return;
+      const files = [];
+      if (dt.files && dt.files.length > 0) {
+        for (const f of dt.files) files.push(f);
+      } else if (dt.items && dt.items.length > 0) {
+        for (const item of dt.items) {
+          if (item.kind === "file") {
+            const f = item.getAsFile();
+            if (f) files.push(f);
+          }
+        }
+      }
+      if (files.length === 0) return;
+      e.preventDefault();
+      await handleIncomingFiles(files);
+      promptEl.focus();
+    });
+
+    stopBtn.addEventListener("click", () => {
+      if (activeAbort && generating) {
+        abortReason = "user";
+        activeAbort.abort();
+      }
+    });
+
+    clearBtn.addEventListener("click", () => {
+      chatEpoch++;
+      if (activeAbort) {
+        abortReason = "clear";
+        activeAbort.abort();
+        activeAbort = null;
+      }
+      stopGenerationTimer();
+      generating = false;
+      badgeHold = null;
+      history = [];
+      lastExactCtxTokens = null;
+      lastEstCtxTokens = 0;
+      clearAllAttachments();
+      setCtxPrunedHint(0, 0);
+      updateCtxGauge();
+      messagesEl.textContent = "";
+      addMessage("sys", "", "Начат новый диалог.");
+      if (modelReady && !modelLoading) setBadge("Готов", "ok");
+      syncComposerControls();
+      promptEl.focus();
+    });
+
+    promptEl.addEventListener("input", () => {
+      promptEl.style.height = "auto";
+      promptEl.style.height = Math.min(promptEl.scrollHeight, 160) + "px";
+      updateCtxGauge();
+    });
+
+    promptEl.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        if (!sendBtn.disabled && !generating) {
+          if (typeof formEl.requestSubmit === "function") formEl.requestSubmit();
+          else formEl.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+        }
+      }
+    });
+
+    async function readSseStream(res, onUpdate) {
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder("utf-8");
+      let buf = "";
+      let reply = "";
+      let reasoning = "";
+      let finishReason = "";
+      let promptTokens = 0;
+      let completionTokens = 0;
+      let streamChunks = 0;
+
+      const processLine = (rawLine) => {
+        const line = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
+        if (!line.startsWith("data:")) return false;
+        const payload = line.slice(5).trim();
+        if (!payload) return false;
+        if (payload === "[DONE]") return true;
+
+        let chunk;
+        try { chunk = JSON.parse(payload); } catch (_) { return false; }
+        if (chunk && chunk.error) {
+          const msg = typeof chunk.error === "string"
+            ? chunk.error
+            : (chunk.error.message || JSON.stringify(chunk.error));
+          throw new Error(msg);
+        }
+        if (chunk && chunk.usage) {
+          if (Number.isFinite(chunk.usage.prompt_tokens)) promptTokens = chunk.usage.prompt_tokens;
+          if (Number.isFinite(chunk.usage.completion_tokens)) completionTokens = chunk.usage.completion_tokens;
+        }
+        const ch = chunk && chunk.choices && chunk.choices[0];
+        if (!ch) return false;
+        if (ch.finish_reason) finishReason = ch.finish_reason;
+        const delta = ch.delta || ch.message;
+        if (delta) {
+          let changed = false;
+          if (typeof delta.content === "string" && delta.content.length > 0) {
+            reply += delta.content;
+            streamChunks++;
+            changed = true;
+          }
+          if (typeof delta.reasoning_content === "string" && delta.reasoning_content.length > 0) {
+            reasoning += delta.reasoning_content;
+            changed = true;
+          }
+          if (changed) onUpdate(reply, reasoning);
+        }
+        return false;
+      };
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        let nl;
+        while ((nl = buf.indexOf("\n")) !== -1) {
+          const line = buf.slice(0, nl);
+          buf = buf.slice(nl + 1);
+          if (processLine(line)) return { reply, reasoning, finishReason, promptTokens, completionTokens, streamChunks };
+        }
+      }
+      buf += decoder.decode();
+      if (buf) processLine(buf);
+      return { reply, reasoning, finishReason, promptTokens, completionTokens, streamChunks };
+    }
+
+    function formatAttachedTextBlocks(files) {
+      return files.map((f) => {
+        const lang = f.ext || "";
+        return `Файл: ${f.name}\n\`\`\`${lang}\n${f.content}\n\`\`\``;
+      }).join("\n\n");
+    }
+
+    function combineReasoning(fieldReasoning, inlineThought) {
+      const a = (fieldReasoning || "").trim();
+      const b = (inlineThought || "").trim();
+      if (a && b && a !== b) return a + "\n\n" + b;
+      return a || b;
+    }
+
+    formEl.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!modelReady || modelLoading || generating || serverStopped) return;
+      const rawText = promptEl.value;
+      const text = rawText.trim();
+      const draftImg = pendingImage ? { ...pendingImage } : null;
+      const draftFiles = pendingFiles.map((f) => ({ ...f }));
+      if (!text && !draftImg && draftFiles.length === 0) return;
+
+      const fileBlocks = draftFiles.length > 0 ? formatAttachedTextBlocks(draftFiles) : "";
+      let userPrompt = text;
+      if (fileBlocks) {
+        userPrompt = userPrompt ? `${userPrompt}\n\n${fileBlocks}` : `Проанализируй прикреплённые файлы:\n\n${fileBlocks}`;
+      } else if (!userPrompt && draftImg) {
+        userPrompt = "Опиши это изображение подробно.";
+      }
+
+      const imgUrl = (draftImg && visionEnabled) ? draftImg.dataUrl : null;
+      const myEpoch = chatEpoch;
+
+      promptEl.value = "";
+      promptEl.style.height = "auto";
+      clearAllAttachments();
+
+      addMessage("user", "Вы", userPrompt, imgUrl);
+      const userEntry = { role: "user", text: userPrompt, imageDataUrl: imgUrl };
+      history.push(userEntry);
+
+      const maxTokens = readMaxTokens();
+      const temperature = readTemperature();
+      const built = buildPayloadMessages(history, maxTokens);
+      lastEstCtxTokens = built.estTokens;
+      setCtxPrunedHint(built.prunedMsgs, built.prunedImgs);
+      updateCtxGauge();
+
+      const botMsg = addMessage("bot", "Gemma 4", "Думаю...");
+      generating = true;
+      badgeHold = null;
+      abortReason = "";
+      const controller = new AbortController();
+      activeAbort = controller;
+      syncComposerControls();
+
+      const t0 = performance.now();
+      let gotFirstToken = false;
+      let firstTokenTs = 0;
+      let liveTokCount = 0;
+      let partialReplyRaw = "";
+      let partialReasoningRaw = "";
+
+      const updateLiveStats = () => {
+        const totalSec = (performance.now() - t0) / 1000;
+        if (!gotFirstToken) {
+          setBadge(`Генерация (${totalSec.toFixed(1)} с)...`, "busy");
+          botMsg.body.textContent = `Думаю... (${totalSec.toFixed(1)} с)`;
+          setBotStats(botMsg.box, `Обработка запроса • ${totalSec.toFixed(1)} с`, true);
+          return;
+        }
+        const genSec = Math.max(0.05, (performance.now() - firstTokenTs) / 1000);
+        const tps = liveTokCount / genSec;
+        setBadge(`Генерация (~${tps.toFixed(1)} т/с • ${totalSec.toFixed(1)} с)`, "busy");
+        setBotStats(botMsg.box, `~${tps.toFixed(1)} т/с • ~${liveTokCount} ток. • ${totalSec.toFixed(1)} с`, true);
+      };
+
+      setBadge("Генерация (0.0 с)...", "busy");
+      setBotStats(botMsg.box, "Обработка запроса • 0.0 с", true);
+      genTimer = setInterval(() => {
+        if (!generating || myEpoch !== chatEpoch) return;
+        updateLiveStats();
+      }, 250);
+
+      try {
+        const res = await fetch("/v1/chat/completions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            messages: built.messages,
+            max_tokens: maxTokens,
+            temperature: temperature,
+            stream: true,
+            stream_options: { include_usage: true },
+            chat_template_kwargs: { enable_thinking: thinkingEnabled }
+          })
+        });
+
+        if (!res.ok) throw new Error(await parseErrorResponse(res));
+
+        const ctype = (res.headers.get("content-type") || "").toLowerCase();
+        let result;
+        if (ctype.includes("text/event-stream") && res.body && typeof res.body.getReader === "function") {
+          result = await readSseStream(res, (rep, reas) => {
+            if (myEpoch !== chatEpoch) return;
+            if (!gotFirstToken) {
+              gotFirstToken = true;
+              firstTokenTs = performance.now();
+            }
+            liveTokCount++;
+            partialReplyRaw = rep;
+            partialReasoningRaw = reas;
+            const parsed = extractInlineThoughts(rep);
+            const fullThought = combineReasoning(reas, parsed.thought);
+            setBotThought(botMsg.box, botMsg.body, fullThought, true);
+            botMsg.body.textContent = parsed.answer.trimStart() || (fullThought ? "Формулирую ответ..." : "Думаю...");
+            updateLiveStats();
+            scrollToBottom(false);
+          });
+        } else {
+          const raw = await res.text();
+          let data;
+          try { data = JSON.parse(raw); } catch (_) { throw new Error("Некорректный JSON-ответ сервера"); }
+          if (data && data.error) {
+            const em = typeof data.error === "string"
+              ? data.error
+              : (data.error.message || JSON.stringify(data.error));
+            throw new Error(em);
+          }
+          const ch = data && data.choices && data.choices[0];
+          const msg = ch && ch.message;
+          result = {
+            reply: (msg && typeof msg.content === "string") ? msg.content : "",
+            reasoning: (msg && typeof msg.reasoning_content === "string") ? msg.reasoning_content : "",
+            finishReason: (ch && ch.finish_reason) || "",
+            promptTokens: (data && data.usage && Number.isFinite(data.usage.prompt_tokens)) ? data.usage.prompt_tokens : 0,
+            completionTokens: (data && data.usage && Number.isFinite(data.usage.completion_tokens)) ? data.usage.completion_tokens : 0,
+            streamChunks: 0
+          };
+        }
+
+        if (myEpoch !== chatEpoch) return;
+
+        const parsedFinal = extractInlineThoughts(result.reply);
+        const cleanReply = parsedFinal.answer.trim();
+        const cleanThought = combineReasoning(result.reasoning, parsedFinal.thought);
+        setBotThought(botMsg.box, botMsg.body, cleanThought, false);
+        botMsg.body.textContent = cleanReply || (cleanThought ? "(только рассуждение без финального ответа)" : "(пустой ответ)");
+
+        /* Save final answer in history (fall back to thought only if answer is empty) */
+        const storedText = cleanReply || cleanThought;
+        history.push({ role: "assistant", text: storedText });
+
+        if (result.promptTokens + result.completionTokens > 0) {
+          lastExactCtxTokens = result.promptTokens + result.completionTokens;
+        } else {
+          lastExactCtxTokens = null;
+          lastEstCtxTokens = built.estTokens + estimateTextTokens(storedText);
+        }
+        updateCtxGauge();
+
+        if (result.finishReason === "length") {
+          setBotMetaNote(botMsg.box, "Ответ обрезан по лимиту токенов — увеличьте «Ответ (ток.)» или попросите продолжить.");
+        }
+
+        const dtSec = Math.max(0.05, (performance.now() - t0) / 1000);
+        const dtStr = dtSec.toFixed(1);
+        const tokCount = result.completionTokens > 0 ? result.completionTokens : result.streamChunks;
+        const genWindow = (gotFirstToken && firstTokenTs > 0)
+          ? Math.max(0.05, (performance.now() - firstTokenTs) / 1000)
+          : dtSec;
+        const tpsVal = tokCount > 0 ? (tokCount / genWindow).toFixed(1) : "";
+        const prefix = result.completionTokens > 0 ? "" : "~";
+        const statsLine = tokCount > 0
+          ? `${prefix}${tokCount} ток. • ${dtStr} с • ${prefix}${tpsVal} т/с`
+          : `${dtStr} с`;
+        setBotStats(botMsg.box, statsLine, false);
+        const tpsPart = tokCount > 0 ? ` • ${prefix}${tpsVal} т/с` : "";
+        badgeHold = { text: `Готов (${dtStr} с${tpsPart})`, cls: "ok" };
+        setBadge(badgeHold.text, badgeHold.cls);
+        scrollToBottom(false);
+      } catch (err) {
+        if (myEpoch !== chatEpoch) return;
+        if (err && err.name === "AbortError") {
+          if (abortReason === "clear" || abortReason === "quit") return;
+          const parsedPart = extractInlineThoughts(partialReplyRaw);
+          const partial = parsedPart.answer.trim();
+          const pThought = combineReasoning(partialReasoningRaw, parsedPart.thought);
+          setBotThought(botMsg.box, botMsg.body, pThought, false);
+          if (partial) {
+            botMsg.body.textContent = partial;
+            setBotMetaNote(botMsg.box, "Генерация остановлена пользователем.");
+            history.push({ role: "assistant", text: partial });
+            lastExactCtxTokens = null;
+            lastEstCtxTokens = built.estTokens + estimateTextTokens(partial);
+            updateCtxGauge();
+            const dtStr = ((performance.now() - t0) / 1000).toFixed(1);
+            const stopStats = liveTokCount > 0
+              ? `Остановлено • ~${liveTokCount} ток. • ${dtStr} с`
+              : `Остановлено • ${dtStr} с`;
+            setBotStats(botMsg.box, stopStats, false);
+            badgeHold = { text: `Остановлено (${dtStr} с)`, cls: "busy" };
+          } else {
+            botMsg.body.textContent = "Генерация остановлена.";
+            setBotStats(botMsg.box, "", false);
+            if (history[history.length - 1] === userEntry) history.pop();
+            if (!promptEl.value.trim()) {
+              promptEl.value = rawText;
+              promptEl.dispatchEvent(new Event("input"));
+            }
+            if (draftImg && !pendingImage && visionEnabled) pendingImage = draftImg;
+            if (draftFiles.length > 0 && pendingFiles.length === 0) pendingFiles = draftFiles;
+            renderPreviewBar();
+            badgeHold = { text: "Остановлено", cls: "busy" };
+          }
+          setBadge(badgeHold.text, badgeHold.cls);
+        } else {
+          botMsg.body.textContent = "Ошибка: " + (err && err.message ? err.message : String(err));
+          if (history[history.length - 1] === userEntry) history.pop();
+          if (!promptEl.value.trim()) {
+            promptEl.value = rawText;
+            promptEl.dispatchEvent(new Event("input"));
+          }
+          if (draftImg && !pendingImage && visionEnabled) pendingImage = draftImg;
+          if (draftFiles.length > 0 && pendingFiles.length === 0) pendingFiles = draftFiles;
+          renderPreviewBar();
+          badgeHold = { text: "Ошибка", cls: "err" };
+          setBadge(badgeHold.text, badgeHold.cls);
+        }
+      } finally {
+        if (myEpoch === chatEpoch) {
+          stopGenerationTimer();
+          activeAbort = null;
+          abortReason = "";
+          generating = false;
+          syncComposerControls();
+          promptEl.focus();
+          scheduleStatusRefresh(250);
+        }
+      }
+    });
+
+    syncThinkButton();
+    refreshStatus();
+  </script>
+</body>
+</html>
