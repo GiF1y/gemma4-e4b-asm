@@ -106,6 +106,8 @@ typedef struct {
 
     double load_start_ms;
     double last_load_s;
+    double load_peak_pct;
+    uint64_t load_peak_bytes;
 
     uint64_t model_size;
     uint64_t model_lite_size;
@@ -1669,6 +1671,8 @@ static int request_load_full(int enable_vision, int mode_override, const char *m
     g_hub.last_error[0] = '\0';
     g_hub.warning[0] = '\0';
     g_hub.load_start_ms = now_ms();
+    g_hub.load_peak_pct = 0.0;
+    g_hub.load_peak_bytes = 0;
     g_hub.desired_vision = vis;
     hub_unlock();
 
@@ -2034,6 +2038,18 @@ static void handle_client(sock_t cli) {
                     load_estimated = 1;
                 }
             }
+            /* Keep progress monotonic so Windows WorkingSet trimming never makes % go backward */
+            if (loaded_bytes > g_hub.load_peak_bytes) {
+                g_hub.load_peak_bytes = loaded_bytes;
+            } else if (loaded_bytes < g_hub.load_peak_bytes) {
+                loaded_bytes = g_hub.load_peak_bytes;
+            }
+            if (load_pct > g_hub.load_peak_pct) {
+                g_hub.load_peak_pct = load_pct;
+            } else if (load_pct < g_hub.load_peak_pct) {
+                load_pct = g_hub.load_peak_pct;
+            }
+            if (load_pct > 99.0) load_pct = 99.0;
         }
         int rlen = snprintf(
             resp, sizeof(resp),
